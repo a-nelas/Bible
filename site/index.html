@@ -15,7 +15,7 @@
     <button id="next" class="icon" title="Próximo capítulo (→)" aria-label="Próximo capítulo">›</button>
   </div>
   <form id="jump" class="group" autocomplete="off">
-    <input id="jump-input" type="search" placeholder="Ir para… ex.: Jo 3:16" aria-label="Ir para referência">
+    <input id="jump-input" type="search" placeholder="Ir para Jo 3:16 ou buscar palavras" aria-label="Ir para referência ou buscar" title="Referência (ex.: Jo 3:16) ou palavras para buscar (/)">
   </form>
   <div class="group">
     <label class="lbl">Versão <select id="version"></select></label>
@@ -36,7 +36,9 @@
     <nav class="tabs" role="tablist">
       <button id="tab-chapter" role="tab" class="tab active">Capítulo</button>
       <button id="tab-book" role="tab" class="tab">Introdução do livro</button>
-      <span class="src">SDA Bible Commentary</span>
+      <button id="tab-search" role="tab" class="tab">Buscar</button>
+      <span id="comm-lang" class="seg" hidden title="Idioma do comentário"><button type="button" data-lang="pt">PT</button><button type="button" data-lang="en">EN</button></span>
+      <span id="comm-src" class="src">SDA Bible Commentary</span>
     </nav>
     <div id="comm"></div>
   </section>
@@ -44,9 +46,12 @@
 
 <div id="pop" class="pop" hidden></div>
 <div id="toast" class="toast" hidden></div>
+<dialog id="cmp" class="cmp" aria-label="Comparar versões"></dialog>
 
 <script src="app.js"></script>
 <script src="data/books.js"></script>
+<!-- local.js exists only in a local build (Portuguese commentary); it is never published -->
+<script src="data/local.js" onerror="this.remove()"></script>
 <script>App.start();</script>
 </body>
 </html>

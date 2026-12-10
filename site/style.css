@@ -268,3 +268,66 @@ details.addl[open] summary { margin-bottom: 10px; }
   font-size: 14px;
   z-index: 11;
 }
+
+/* ---------- commentary language switch ---------- */
+.seg[hidden] { display: none; }
+.seg { display: inline-flex; margin-left: 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 3px 9px; font-size: 12px; background: transparent; color: var(--muted); }
+.seg button.on { background: var(--accent); color: var(--panel); }
+
+/* ---------- Ellen G. White quotations ---------- */
+a.egw-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+a.egw-link:hover { border-bottom-style: solid; }
+details.egw-quote {
+  border-left: 3px solid var(--egw);
+  background: var(--egw-soft);
+  border-radius: 0 6px 6px 0;
+  padding: 6px 12px;
+  margin: 6px 0 10px;
+}
+details.egw-quote summary { cursor: pointer; font-family: var(--font-ui); font-size: 13.5px; color: var(--egw); }
+details.egw-quote summary .ev { font-weight: 700; margin-right: 4px; }
+details.egw-quote .egw-page, details.egw-quote .egw-xref { color: var(--muted); font-size: 12px; }
+details.egw-quote .egw-page a { color: inherit; }
+details.egw-quote p { font-size: .94em; margin: 8px 0; }
+.egw-q { scroll-margin-top: 60px; border-radius: 6px; }
+.egw-q.sel details.egw-quote { background: var(--hl); }
+
+/* ---------- verse tools ---------- */
+.vtools { display: block; margin-top: 4px; }
+.vtools button { font-family: var(--font-ui); font-size: 12px; padding: 2px 9px; }
+
+/* ---------- version comparison ---------- */
+dialog.cmp {
+  width: min(760px, 94vw);
+  max-height: 86vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgba(0,0,0,.3);
+}
+dialog.cmp::backdrop { background: rgba(0,0,0,.35); }
+.cmp header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-family: var(--font-ui); }
+.cmp header h2 { margin: 0; font-size: 17px; color: var(--accent); }
+.cmp header .close { margin-left: auto; }
+.cmp-body { padding: 6px 14px 14px; overflow: auto; max-height: calc(86vh - 56px); }
+.cmp-row { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.cmp-row:last-child { border-bottom: 0; }
+.cmp-row.current .cmp-ver { color: var(--accent); }
+.cmp-ver { font-family: var(--font-ui); font-size: 13px; font-weight: 700; color: var(--muted); padding-top: 3px; }
+.cmp-text { font-family: var(--font-text); font-size: calc(var(--size) * .92); line-height: 1.55; }
+
+/* ---------- search ---------- */
+.search-form { display: flex; flex-wrap: wrap; gap: 8px; font-family: var(--font-ui); margin-bottom: 8px; }
+.search-form input { flex: 1 1 14em; }
+.search-opts { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
+.search-status { color: var(--muted); font-family: var(--font-ui); font-size: 13px; margin: 6px 0 10px; }
+.search-results { list-style: none; padding: 0; margin: 0; }
+.search-results li a { display: block; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.search-results li a:hover { background: var(--accent-soft); }
+.sr-ref { display: block; font-family: var(--font-ui); font-size: 12.5px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+.sr-text { font-size: .9em; line-height: 1.5; }
+mark { background: var(--hl); color: inherit; border-radius: 2px; padding: 0 1px; }
+.tabs .src a { color: inherit; }

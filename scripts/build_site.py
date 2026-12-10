@@ -91,9 +91,30 @@ def main():
         data = json.loads((ROOT / "data/commentary/sdabc" / f"{stem(i)}.json").read_text(encoding="utf-8"))
         write(SITE / "sdabc" / f"{stem(i)}.js", js(f"sdabc/{code}", data))
 
+    # Ellen G. White Comments (full text, EGW Estate EPUBs): published.
+    egw_books = set()
+    for path in sorted((ROOT / "data/commentary/egw").glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        egw_books.add(data["code"])
+        write(SITE / "egw" / f"{path.stem}.js", js(f"egw/{data['code']}", data))
+
+    # Portuguese edition (CPB): LOCAL ONLY. site/data/cpb/ and site/data/local.js are
+    # git-ignored, so the public site never gets them.
+    cpb_books = []
+    for path in sorted((ROOT / "data/commentary/cpb").glob("[0-9]*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        cpb_books.append(data["code"])
+        write(SITE / "cpb" / f"{path.stem}.js", js(f"cpb/{data['code']}", data))
+    local = SITE / "local.js"
+    if cpb_books:
+        write(local, "window.LOCAL_META=" + json.dumps({"cpb": cpb_books}) + ";\n")
+    elif local.exists():
+        local.unlink()
+
     books = []
     for i, code in enumerate(CODES):
         books.append({
+            "egw": code in egw_books,
             "code": code,
             "file": stem(i),
             "pt": pt_meta[i][0],

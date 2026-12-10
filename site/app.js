@@ -32,21 +32,31 @@ const BD = {
 
 const App = (() => {
   let META, BOOKS, BY_CODE;
+  let LOCAL = { cpb: [] };          // site/data/local.js (local copy only)
   const $ = s => document.querySelector(s);
   const $$ = s => document.querySelectorAll(s);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const strip = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
   const norm = s => s.toLowerCase().replace(/[.\s]/g, '');
+  // lower case, accents removed, same length (for search and highlighting)
+  const fold = s => s.toLowerCase().replace(/[^\u0000-\u007f]/g, c => c.normalize('NFD')[0]);
 
   const prefs = Object.assign(
-    { version: 'ACF', parallel: '', font: 19, theme: 'light' },
+    { version: 'ACF', parallel: '', font: 19, theme: 'light', commLang: 'pt' },
     JSON.parse(localStorage.getItem('bible.prefs') || '{}'));
   const savePrefs = () => localStorage.setItem('bible.prefs', JSON.stringify(prefs));
 
   const cur = { book: null, chapter: 0, verse: null };
   let view = null;          // data for the chapter on screen
-  let tab = 'chapter';
+  let tab = 'chapter';      // chapter | book | search
   let renderToken = 0;
+
+  const T = {
+    en: { egwRefs: 'Ellen G. White Comments', egwText: 'Ellen G. White Comments (full text)',
+      addl: 'Additional Note', src: 'SDA Bible Commentary (1978)', chapter: 'ch.' },
+    pt: { egwRefs: 'Comentários de Ellen G. White', egwText: 'Comentários de Ellen G. White (texto completo)',
+      addl: 'Nota adicional', src: 'Comentário Bíblico Adventista (CPB)', chapter: 'cap.' },
+  };
 
   /* ---------- book names ---------- */
   const EN_ABBR = {
@@ -68,10 +78,9 @@ const App = (() => {
     JAS: 'james jas', '1PE': '1pet 1peter', '2PE': '2pet 2peter', '1JN': '1john',
     '2JN': '2john', '3JN': '3john', JUD: 'jude', REV: 'rev revelation',
   };
-  const EN = {};            // English name/abbreviation -> code (commentary links)
-  const PT_EXACT = {};      // Portuguese, accents kept -> code (jump box)
+  const EN = {};            // English name/abbreviation -> code (English commentary links)
+  const PT_EXACT = {};      // Portuguese, accents kept -> code (jump box, Portuguese commentary)
   const PT_LOOSE = {};      // accents removed -> code
-  const EN_NAMES = {};
 
   function buildNames() {
     for (const b of BOOKS) {
@@ -88,23 +97,23 @@ const App = (() => {
       add(PT_LOOSE, strip(norm(b.pt)), b.code);
       add(PT_LOOSE, b.code.toLowerCase(), b.code);
     }
-    Object.assign(EN_NAMES, EN);
   }
 
-  function findBook(s) {
+  function findBook(s, { prefix = true } = {}) {
     const k = norm(s);
     if (!k) return null;
     if (PT_EXACT[k]) return PT_EXACT[k];
     const l = strip(k);
     if (PT_LOOSE[l]) return PT_LOOSE[l];
-    if (EN_NAMES[l]) return EN_NAMES[l];
+    if (EN[l]) return EN[l];
+    if (!prefix) return null;
     for (const b of BOOKS) if (strip(norm(b.pt)).startsWith(l)) return b.code;
     for (const b of BOOKS) if (norm(b.en).startsWith(l)) return b.code;
     return null;
   }
 
-  /* ---------- EGW abbreviations ---------- */
-  const EGW_BOOKS = {
+  /* ---------- Ellen G. White references ---------- */
+  const EGW_EN = {
     AA: 'The Acts of the Apostles', AH: 'The Adventist Home', CD: 'Counsels on Diet and Foods',
     CE: 'Christian Education', CG: 'Child Guidance', CH: 'Counsels on Health',
     ChS: 'Christian Service', CM: 'Colporteur Ministry', COL: "Christ's Object Lessons",
@@ -119,35 +128,80 @@ const App = (() => {
     SR: 'The Story of Redemption', T: 'Testimonies for the Church', Te: 'Temperance',
     TM: 'Testimonies to Ministers and Gospel Workers', WM: 'Welfare Ministry',
   };
-  const fmtEgw = refs => esc(refs).replace(/(^|[\s;,(])(\d?)([A-Z][A-Za-z]{0,3})(?=\s*\d)/g,
-    (m, pre, n, ab) => {
-      const t = EGW_BOOKS[ab];
-      if (!t) return m;
-      return `${pre}<abbr title="${esc(t + (n ? ', vol. ' + n : ''))}">${n}${ab}</abbr>`;
-    });
+  // Portuguese titles of the Ellen G. White books (CPB abbreviations)
+  const EGW_PT = {
+    AA: 'Atos dos Apóstolos', CBV: 'A Ciência do Bom Viver', CC: 'Caminho a Cristo',
+    CPPE: 'Conselhos aos Professores, Pais e Estudantes', CRA: 'Conselhos Sobre o Regime Alimentar',
+    CS: 'Conselhos Sobre Mordomia', CSS: 'Conselhos Sobre Saúde', DTN: 'O Desejado de Todas as Nações',
+    Ed: 'Educação', Ev: 'Evangelismo', FEC: 'Fundamentos da Educação Cristã', GC: 'O Grande Conflito',
+    HR: 'História da Redenção', LA: 'O Lar Adventista', MDC: 'O Maior Discurso de Cristo',
+    ME: 'Mensagens Escolhidas', MJ: 'Mensagens aos Jovens', OE: 'Obreiros Evangélicos',
+    PE: 'Primeiros Escritos', PJ: 'Parábolas de Jesus', PP: 'Patriarcas e Profetas',
+    PR: 'Profetas e Reis', SC: 'Serviço Cristão', T: 'Testemunhos Para a Igreja',
+    TM: 'Testemunhos Para Ministros e Obreiros Evangélicos', Te: 'Temperança',
+  };
+  // English book -> its Portuguese edition, for the tooltip
+  const EGW_EN_PT = {
+    DA: 'O Desejado de Todas as Nações', PP: 'Patriarcas e Profetas', PK: 'Profetas e Reis',
+    GC: 'O Grande Conflito', AA: 'Atos dos Apóstolos', COL: 'Parábolas de Jesus',
+    MH: 'A Ciência do Bom Viver', SC: 'Caminho a Cristo', Ed: 'Educação',
+    MB: 'O Maior Discurso de Cristo', EW: 'Primeiros Escritos', SR: 'História da Redenção',
+    T: 'Testemunhos Para a Igreja', AH: 'O Lar Adventista', MYP: 'Mensagens aos Jovens',
+    GW: 'Obreiros Evangélicos', Ev: 'Evangelismo', SM: 'Mensagens Escolhidas',
+  };
+
+  function egwTitle(code, lang) {
+    const m = code.match(/^(\d?)([A-Za-z]+?)(\d?)$/);
+    if (!m) return '';
+    const base = m[2], vol = m[1] || m[3];
+    const v = vol ? `, vol. ${vol}` : '';
+    if (lang === 'pt' && EGW_PT[base]) return EGW_PT[base] + v;
+    if (EGW_EN[base]) return EGW_EN[base] + v + (EGW_EN_PT[base] ? ` — em português: ${EGW_EN_PT[base]}` : '');
+    return EGW_PT[base] ? EGW_PT[base] + v : '';
+  }
+  const egwUrl = q => `https://egwwritings.org/search?query=${encodeURIComponent(q)}`;
+
+  /* "6T 409; DA 167-177; COL 48, 112" or "PP, 45-51; T5, 384, 504":
+     every page number links to EGW Writings, which opens that page. */
+  function fmtEgw(refs, lang) {
+    return refs.split(/;\s*/).map(piece => {
+      const m = piece.match(/^\s*(\d?[A-Z][A-Za-z]{0,4}\d?)(,?)\s+(\d.*)$/);
+      if (!m) return esc(piece);
+      const [, code, comma, pages] = m;
+      const title = egwTitle(code, lang);
+      const name = title ? `<abbr title="${esc(title)}">${esc(code)}</abbr>` : esc(code);
+      const links = esc(pages).replace(/\d+(?:[-–]\d+)?/g, pg =>
+        `<a class="egw-link" href="${egwUrl(code + ' ' + pg.split(/[-–]/)[0])}" target="_blank" rel="noopener" title="Abrir em EGW Writings">${pg}</a>`);
+      return `${name}${comma} ${links}`;
+    }).join('; ');
+  }
   const rangeLabel = rs => rs.map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ');
+  const overlaps = (rs, a, b) => rs && rs.some(([x, y]) => x <= b && y >= a);
 
   /* ---------- scripture links inside the commentary ---------- */
-  const REF_RE = /(\b(?:[Cc]hs?\.|[Cc]hapters?|[Vv]s?\.|[Vv]erses?|(?:[1-3] ?)?(?:Song of Solomon|[A-Z][a-z]{1,13})\.?) )?(\d{1,3})(?::(\d{1,3}))?(?:\s?[-–]\s?(\d{1,3}))?/g;
+  const REF_EN = /(\b(?:[Cc]hs?\.|[Cc]hapters?|[Vv]s?\.|[Vv]erses?|(?:[1-3] ?)?(?:Song of Solomon|[A-Z][a-z]{1,13})\.?) )?(\d{1,3})(?::(\d{1,3}))?(?:\s?[-–]\s?(\d{1,3}))?/g;
+  const REF_PT = /((?<![\wÀ-ÿ])(?:caps?\.|cap[íi]tulos?|vv?\.|vs\.|vers[íi]culos?|(?:[1-3] ?)?[A-ZÀ-Ý][a-zà-ÿ]{0,12}\.?) )?(?<![\d:])(\d{1,3})(?::(\d{1,3}))?(?:\s?[-–]\s?(\d{1,3}))?/g;
 
-  function linkify(html) {
+  function linkify(html, lang = view ? view.lang : 'en') {
     const ctx = view;
     let lastBook = null;
-    return html.replace(REF_RE, (m, pre, a, b, c, off, str) => {
+    const pt = lang === 'pt';
+    return html.replace(pt ? REF_PT : REF_EN, (m, pre, a, b, c, off, str) => {
       const p = pre ? pre.trim() : '';
-      const isCh = /^(chs?\.|chapters?)$/i.test(p);
-      const isV = /^(vs?\.|verses?)$/i.test(p);
+      const isCh = /^(chs?\.|chapters?|caps?\.|cap[íi]tulos?)$/i.test(p);
+      const isV = /^(vs?\.|vv\.|verses?|vers[íi]culos?)$/i.test(p);
+      const lookup = s => pt ? PT_EXACT[norm(s)] : EN[norm(s)];
       let book, ch, v = null, v2 = null;
       if (p && b) {
         if (isV) return m;
-        book = isCh ? ctx.book : EN[norm(p)];
+        book = isCh ? ctx.book : lookup(p);
         if (!book) return m;
         ch = +a; v = +b; v2 = c ? +c : null;
       } else if (p) {
         if (isV) { book = ctx.book; ch = ctx.chapter; v = +a; v2 = c ? +c : null; }
         else if (isCh) { book = ctx.book; ch = +a; }
         else {
-          book = EN[norm(p)];
+          book = lookup(p);
           if (!book || BY_CODE[book].chapters !== 1) return m;
           ch = 1; v = +a; v2 = c ? +c : null;
         }
@@ -166,15 +220,15 @@ const App = (() => {
   }
 
   /* ---------- lemma (the phrase a note comments on) ---------- */
-  const words = s => (s.toLowerCase().match(/[a-z]+/g) || []);
-  function splitLemma(p, first, kjvWords) {
-    const m = p.match(/^([“"‘(]?[A-Z][^.!?:;]{0,80}?[.!?][”’"]?)(\s|$)/);
+  const words = s => (fold(s).match(/[a-z]+/g) || []);
+  function splitLemma(p, first, verseWords) {
+    const m = p.match(/^([“"‘(]?[A-ZÀ-Ý][^.!?:;]{0,80}?[.!?][”’"]?)(\s|$)/);
     if (!m) return null;
     const w = words(m[1]);
     if (!w.length) return null;
     if (first) return w.length <= 14 ? m[1] : null;
-    if (w.length > 8 || !kjvWords) return null;
-    const hit = w.filter(x => kjvWords.has(x)).length;
+    if (w.length > 8 || !verseWords) return null;
+    const hit = w.filter(x => verseWords.has(x)).length;
     return hit / w.length >= 0.6 ? m[1] : null;
   }
   function para(p, lemma) {
@@ -184,11 +238,15 @@ const App = (() => {
     return `<p>${linkify(esc(p))}</p>`;
   }
 
-  /* ---------- rendering ---------- */
+  /* ---------- data ---------- */
   const fileOf = code => BY_CODE[code].file;
   const loadPT = (ver, code) => BD.load(`pt/${ver}/${code}`, `data/pt/${ver}/${fileOf(code)}.js`);
   const loadKJV = code => BD.load(`kjv/${code}`, `data/kjv/${fileOf(code)}.js`);
   const loadComm = code => BD.load(`sdabc/${code}`, `data/sdabc/${fileOf(code)}.js`);
+  const loadCpb = code => BD.load(`cpb/${code}`, `data/cpb/${fileOf(code)}.js`);
+  const loadEgw = code => BY_CODE[code].egw ? BD.load(`egw/${code}`, `data/egw/${fileOf(code)}.js`) : Promise.resolve(null);
+  const hasCpb = code => LOCAL.cpb.includes(code);
+  const commLang = code => (prefs.commLang === 'pt' && hasCpb(code)) ? 'pt' : 'en';
 
   function fixFirstWord(t) {
     // Some editions print the first word of a chapter in capitals ("NO princípio").
@@ -196,16 +254,19 @@ const App = (() => {
       /^(SENHOR|DEUS|JEOVÁ|JAVÉ)$/.test(w) ? w : w[0] + w.slice(1).toLowerCase());
   }
 
+  /* ---------- rendering ---------- */
   async function renderChapter() {
     const token = ++renderToken;
     const { book, chapter } = cur;
     const bk = BY_CODE[book];
+    const lang = commLang(book);
     syncControls();
-    let pt, kjv, comm, par;
+    let pt, kjv, comm, par, egw, ara;
     try {
-      [pt, kjv, comm, par] = await Promise.all([
-        loadPT(prefs.version, book), loadKJV(book), loadComm(book),
+      [pt, kjv, comm, par, egw, ara] = await Promise.all([
+        loadPT(prefs.version, book), loadKJV(book), lang === 'pt' ? loadCpb(book) : loadComm(book),
         prefs.parallel && prefs.parallel !== 'KJV' ? loadPT(prefs.parallel, book) : null,
+        loadEgw(book), lang === 'pt' ? loadPT('ARA', book) : null,
       ]);
     } catch (e) {
       toast(e.message);
@@ -215,12 +276,14 @@ const App = (() => {
 
     const ch = comm.chapters.find(c => c.chapter === chapter) || null;
     const notes = ch ? ch.notes : [];
-    const egw = ch ? ch.egw : [];
     const kv = kjv[chapter - 1] || [];
+    // English quotations from the EGW Estate; the Portuguese edition prints its own.
+    const egwText = lang === 'pt' && ch && ch.egwText ? ch.egwText
+      : (egw && egw.chapters[String(chapter)]) || [];
     view = {
-      book, chapter, comm, ch, kv,
+      book, chapter, comm, ch, kv, lang, egwText,
+      lemmaVerses: lang === 'pt' ? (ara[chapter - 1] || []) : kv,
       noteFor: v => notes.find(n => v >= n.v && v <= (n.v2 || n.v)),
-      egwFor: v => egw.filter(e => e.verses && e.verses.some(([a, b]) => v >= a && v <= b)),
     };
     document.title = `${bk.pt} ${chapter} · Estudo Bíblico`;
 
@@ -252,44 +315,72 @@ const App = (() => {
   }
 
   function renderComm() {
+    const lang = view ? view.lang : 'en';
     $('#tab-chapter').classList.toggle('active', tab === 'chapter');
     $('#tab-book').classList.toggle('active', tab === 'book');
+    $('#tab-search').classList.toggle('active', tab === 'search');
     $('#tab-chapter').textContent = `${BY_CODE[cur.book].pt} ${cur.chapter}`;
-    $('#comm').innerHTML = tab === 'book' ? bookIntroHtml() : chapterCommHtml();
+    const both = hasCpb(cur.book);
+    $('#comm-lang').hidden = !both || tab === 'search';
+    $$('#comm-lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+    $('#comm-src').innerHTML = tab === 'search' ? '' : esc(T[lang].src) + (lang === 'en'
+      ? ' · <a href="https://www.cpb.com.br" target="_blank" rel="noopener" title="Edição oficial em português: Comentário Bíblico Adventista do Sétimo Dia (Casa Publicadora Brasileira)">em português: CPB</a>' : '');
+    $('#comm').lang = tab === 'search' ? 'pt' : lang;
+    if (tab === 'search') renderSearch();
+    else $('#comm').innerHTML = tab === 'book' ? bookIntroHtml() : chapterCommHtml();
+  }
+
+  function egwQuoteHtml(e, open = false) {
+    const t = T[view.lang];
+    const label = e.verses ? `${e.verses.length > 1 || e.verses[0][0] !== e.verses[0][1] ? 'vv.' : 'v.'} ${rangeLabel(e.verses)}` : t.chapter;
+    const page = e.page ? ` <span class="egw-page">(<a href="${egwUrl(e.page)}" target="_blank" rel="noopener">${esc(e.page)}</a>)</span>` : '';
+    const xref = e.xref ? ` <span class="egw-xref">(${linkify(esc(e.xref), 'en')})</span>` : '';
+    return `<details class="egw-quote"${open ? ' open' : ''}><summary><span class="tag">EGW</span><span class="ev">${label}</span> ${esc(e.title || '…')}${xref}${page}</summary>` +
+      e.paras.map(p => `<p>${linkify(esc(p))}</p>`).join('') + '</details>';
   }
 
   function chapterCommHtml() {
-    const { ch, kv, book, chapter } = view;
+    const { ch, book, chapter, lang, egwText, lemmaVerses } = view;
+    const t = T[lang];
     if (!ch) return '<p class="empty">Sem comentário para este capítulo.</p>';
     let h = '';
     if (ch.intro.length) {
       h += '<section class="ch-intro">' + ch.intro.map(p =>
-        /^1\s+[A-Z]/.test(p) ? `<p class="summary">${esc(p)}</p>` : para(p)).join('') + '</section>';
+        /^1\s+[A-ZÀ-Ý]/.test(p) ? `<p class="summary">${esc(p)}</p>` : para(p)).join('') + '</section>';
     }
+    const shown = new Set();
     for (const n of ch.notes) {
       const v2 = n.v2 || n.v;
       const label = v2 > n.v ? `vv. ${n.v}–${v2}` : `v. ${n.v}`;
-      let kjvWords = new Set();
-      for (let i = n.v; i <= v2; i++) words(kv[i - 1] || '').forEach(w => kjvWords.add(w));
-      const ps = n.paras.map((p, i) => para(p, splitLemma(p, i === 0, kjvWords))).join('');
-      const eg = ch.egw.filter(e => e.verses && e.verses.some(([a, b]) => a <= v2 && b >= n.v));
+      const verseWords = new Set();
+      for (let i = n.v; i <= v2; i++) words(lemmaVerses[i - 1] || '').forEach(w => verseWords.add(w));
+      const ps = n.paras.map((p, i) => para(p, splitLemma(p, i === 0, verseWords))).join('');
+      const eg = ch.egw.filter(e => overlaps(e.verses, n.v, v2));
       const egHtml = eg.length
-        ? `<div class="egw-inline"><span class="tag">EGW</span>${eg.map(e => fmtEgw(e.refs)).join('; ')}</div>` : '';
+        ? `<div class="egw-inline"><span class="tag">EGW</span>${eg.map(e => fmtEgw(e.refs, lang)).join('; ')}</div>` : '';
+      const quotes = egwText.filter(e => e.verses && e.verses[0][0] >= n.v && e.verses[0][0] <= v2);
+      quotes.forEach(q => shown.add(q));
       h += `<article class="note" id="n${n.v}" data-v="${n.v}">
-        <h3><a href="#${book}.${chapter}.${n.v}">${label}</a></h3>${ps}${egHtml}</article>`;
+        <h3><a href="#${book}.${chapter}.${n.v}">${label}</a></h3>${ps}${egHtml}${quotes.map(q => egwQuoteHtml(q)).join('')}</article>`;
     }
     for (const a of ch.additional) {
-      h += `<details class="addl"><summary>${esc(a.title || 'Additional Note')}</summary>${a.paras.map(p => para(p)).join('')}</details>`;
+      h += `<details class="addl"><summary>${esc(a.title || t.addl)}</summary>${a.paras.map(p => para(p)).join('')}</details>`;
+    }
+    const rest = egwText.filter(e => !shown.has(e));
+    if (rest.length) {
+      h += `<h2>${t.egwText}</h2><div class="egw-rest">`;
+      rest.forEach(e => { h += `<div id="q${egwText.indexOf(e)}" class="egw-q">${egwQuoteHtml(e)}</div>`; });
+      h += '</div>';
     }
     if (ch.egw.length) {
-      h += '<h2>Ellen G. White Comments</h2><ul class="egw-list">';
+      h += `<h2>${t.egwRefs}</h2><ul class="egw-list">`;
       ch.egw.forEach((e, i) => {
-        const lbl = e.verses ? `<a href="#${book}.${chapter}.${e.verses[0][0]}">${e.verses.length > 1 ? 'vv.' : 'v.'} ${rangeLabel(e.verses)}</a>` : 'cap.';
-        h += `<li id="e${i}"><span class="ev">${lbl}</span><span>${fmtEgw(e.refs)}</span></li>`;
+        const lbl = e.verses ? `<a href="#${book}.${chapter}.${e.verses[0][0]}">${e.verses.length > 1 ? 'vv.' : 'v.'} ${rangeLabel(e.verses)}</a>` : t.chapter;
+        h += `<li id="e${i}"><span class="ev">${lbl}</span><span>${fmtEgw(e.refs, lang)}</span></li>`;
       });
       h += '</ul>';
     }
-    if (!ch.notes.length && !ch.additional.length && !ch.egw.length) {
+    if (!ch.notes.length && !ch.additional.length && !ch.egw.length && !egwText.length) {
       h += '<p class="empty">Sem notas para este capítulo.</p>';
     }
     return h;
@@ -302,7 +393,7 @@ const App = (() => {
     d.intro.forEach((p, i) => {
       if (i === 0 && p.length < 90 && !/[.:]$/.test(p)) { h += `<p class="title">${esc(p)}</p>`; return; }
       p = p.replace(/^INTRODUCTION\s+/, '');
-      const m = p.match(/^(\d+\. [A-Z][A-Za-z ]{2,40}\.)\s/);
+      const m = p.match(/^(\d+\. [A-ZÀ-Ý][\wÀ-ÿ ,]{2,40}(?:\.|\s—))\s/);
       h += m ? `<p><span class="head">${esc(m[1])}</span> ${linkify(esc(p.slice(m[0].length)))}</p>` : para(p);
     });
     return h + '</div>';
@@ -310,21 +401,32 @@ const App = (() => {
 
   function selectVerse(v, { scrollText = true, scrollComm = true } = {}) {
     $$('.sel').forEach(e => e.classList.remove('sel'));
+    $$('.vtools').forEach(e => e.remove());
     cur.verse = v || null;
     if (!v || !view) return;
     const note = view.noteFor(v);
     const [a, b] = note ? [note.v, note.v2 || note.v] : [v, v];
     for (let i = a; i <= b; i++) $(`#v${i}`)?.classList.add('sel');
     const el = $(`#v${v}`);
-    if (scrollText && el) el.scrollIntoView({ block: 'center' });
+    if (el) {
+      el.insertAdjacentHTML('beforeend',
+        '<span class="vtools"><button type="button" data-act="compare" title="Comparar versões (C)">⇆ Comparar versões</button></span>');
+      if (scrollText) el.scrollIntoView({ block: 'center' });
+    }
     if (tab !== 'chapter') { tab = 'chapter'; renderComm(); }
     let target = null;
     if (note) {
       target = $(`#n${note.v}`);
       target?.classList.add('sel');
     } else if (view.ch) {
+      view.egwText.forEach((e, i) => {
+        if (e.verses && overlaps(e.verses, v, v)) {
+          const q = $(`#q${i}`);
+          if (q) { q.classList.add('sel'); target = target || q; }
+        }
+      });
       view.ch.egw.forEach((e, i) => {
-        if (e.verses && e.verses.some(([x, y]) => v >= x && v <= y)) {
+        if (overlaps(e.verses, v, v)) {
           const li = $(`#e${i}`);
           li?.classList.add('sel');
           target = target || li;
@@ -335,8 +437,161 @@ const App = (() => {
     if (scrollComm && target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
+  /* ---------- version comparison ---------- */
+  async function openCompare(v) {
+    const book = cur.book, chapter = cur.chapter;
+    const bk = BY_CODE[book];
+    const dlg = $('#cmp');
+    const ids = META.versions.map(x => x.id);
+    let data;
+    try {
+      data = await Promise.all([...ids.map(id => loadPT(id, book)), loadKJV(book)]);
+    } catch (e) { toast(e.message); return; }
+    const max = Math.max(...data.map(d => (d[chapter - 1] || []).length));
+    v = Math.min(Math.max(1, v), max);
+    cmpVerse = v;
+    let h = `<header><button type="button" data-act="cmp-prev" title="Versículo anterior">‹</button>
+      <h2>${esc(bk.pt)} ${chapter}:${v}</h2>
+      <button type="button" data-act="cmp-next" title="Próximo versículo">›</button>
+      <button type="button" class="close" data-act="cmp-close" title="Fechar (Esc)">✕</button></header><div class="cmp-body">`;
+    [...META.versions, { id: 'KJV', name: 'King James Version' }].forEach((ver, i) => {
+      let t = (data[i][chapter - 1] || [])[v - 1] || '—';
+      if (v === 1) t = fixFirstWord(t);
+      let html = esc(t);
+      if (ver.id === 'KJV') html = html.replace(/\[([^\]]+)\]/g, '<i>$1</i>');
+      h += `<div class="cmp-row${ver.id === prefs.version ? ' current' : ''}"><div class="cmp-ver" title="${esc(ver.name)}">${ver.id}</div><div class="cmp-text">${html}</div></div>`;
+    });
+    dlg.innerHTML = h + '</div>';
+    if (!dlg.open) dlg.showModal();
+  }
+  let cmpVerse = 1;
+
+  /* ---------- search ---------- */
+  const search = { q: '', scope: 'bible', range: 'all', results: [], running: 0, progress: '', total: 0 };
+  const LIMIT = 400;
+
+  function scopeOptions() {
+    const o = [['bible', `Bíblia (${prefs.version})`], ['comm', 'Comentário (inglês)']];
+    if (LOCAL.cpb.length) o.push(['cpb', 'Comentário (português, Gn–Dt)']);
+    o.push(['egw', 'Ellen G. White (texto completo)']);
+    return o;
+  }
+
+  function renderSearch() {
+    const sel = (opts, val) => opts.map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${esc(l)}</option>`).join('');
+    const ranges = [['all', 'Toda a Bíblia'], ['ot', 'Antigo Testamento'], ['nt', 'Novo Testamento'], ['book', BY_CODE[cur.book].pt]];
+    let h = `<form id="search-form" class="search-form" autocomplete="off">
+      <input id="search-q" type="search" placeholder="Palavras ou &quot;frase exata&quot;" value="${esc(search.q)}" aria-label="Buscar">
+      <button type="submit">Buscar</button>
+      <div class="search-opts">
+        <select id="search-scope" aria-label="Onde buscar">${sel(scopeOptions(), search.scope)}</select>
+        <select id="search-range" aria-label="Livros">${sel(ranges, search.range)}</select>
+      </div></form>
+      <div id="search-status" class="search-status">${esc(search.progress)}</div><ol class="search-results">`;
+    h += search.results.map((r, i) => `<li><a href="#${r.book}.${r.ch}${r.v ? '.' + r.v : ''}" data-i="${i}">
+      <span class="sr-ref">${esc(r.label)}</span><span class="sr-text">${r.snippet}</span></a></li>`).join('');
+    $('#comm').innerHTML = h + '</ol>';
+  }
+
+  function parseQuery(q) {
+    const phrases = [...q.matchAll(/"([^"]+)"/g)].map(m => fold(m[1].trim())).filter(Boolean);
+    const rest = q.replace(/"[^"]*"/g, ' ');
+    const terms = fold(rest).split(/[^a-z0-9]+/).filter(w => w.length > 1);
+    return [...phrases, ...terms];
+  }
+
+  function snippet(text, needles) {
+    const f = fold(text);
+    let first = Infinity;
+    for (const n of needles) { const i = f.indexOf(n); if (i >= 0 && i < first) first = i; }
+    const start = Math.max(0, first - 70);
+    const end = Math.min(text.length, first + 170);
+    const piece = text.slice(start, end), fp = f.slice(start, end);
+    const marks = [];
+    for (const n of needles) {
+      let i = fp.indexOf(n);
+      while (i >= 0) { marks.push([i, i + n.length]); i = fp.indexOf(n, i + n.length); }
+    }
+    marks.sort((a, b) => a[0] - b[0]);
+    let out = '', pos = 0;
+    for (const [a, b] of marks) {
+      if (a < pos) continue;
+      out += esc(piece.slice(pos, a)) + '<mark>' + esc(piece.slice(a, b)) + '</mark>';
+      pos = b;
+    }
+    out += esc(piece.slice(pos));
+    return (start > 0 ? '…' : '') + out + (end < text.length ? '…' : '');
+  }
+
+  async function runSearch() {
+    const needles = parseQuery(search.q);
+    const run = ++search.running;
+    search.results = [];
+    if (!needles.length) { search.progress = ''; renderSearch(); return; }
+    let books = BOOKS;
+    if (search.range === 'ot') books = BOOKS.slice(0, 39);
+    else if (search.range === 'nt') books = BOOKS.slice(39);
+    else if (search.range === 'book') books = [BY_CODE[cur.book]];
+    if (search.scope === 'cpb') books = books.filter(b => hasCpb(b.code));
+    if (search.scope === 'egw') books = books.filter(b => b.egw);
+    const hits = needles;
+    const match = text => { const f = fold(text); return hits.every(n => f.includes(n)); };
+    const results = [];
+    const add = (b, ch, v, label, text) => {
+      if (results.length < LIMIT) results.push({ book: b.code, ch, v, label, snippet: snippet(text, hits) });
+    };
+    for (let i = 0; i < books.length && results.length < LIMIT; i++) {
+      const b = books[i];
+      search.progress = `Buscando… ${b.pt} (${i + 1}/${books.length})`;
+      $('#search-status') && ($('#search-status').textContent = search.progress);
+      let data;
+      try {
+        if (search.scope === 'bible') data = await loadPT(prefs.version, b.code);
+        else if (search.scope === 'comm') data = await loadComm(b.code);
+        else if (search.scope === 'cpb') data = await loadCpb(b.code);
+        else data = await loadEgw(b.code);
+      } catch (e) { continue; }
+      if (run !== search.running) return;
+      if (search.scope === 'bible') {
+        data.forEach((vs, c) => vs.forEach((t, v) => { if (match(t)) add(b, c + 1, v + 1, `${b.pt} ${c + 1}:${v + 1}`, t); }));
+      } else if (search.scope === 'egw') {
+        for (const [c, entries] of Object.entries(data.chapters)) {
+          for (const e of entries) {
+            const text = [e.title, ...e.paras].join(' ');
+            if (match(text)) {
+              const v = e.verses ? e.verses[0][0] : null;
+              add(b, +c, v, `EGW · ${b.pt} ${c}${v ? ':' + rangeLabel(e.verses) : ''}`, text);
+            }
+          }
+        }
+      } else {
+        data.intro.forEach(p => { if (match(p)) add(b, 1, null, `${b.pt} · introdução`, p); });
+        for (const c of data.chapters) {
+          c.intro.forEach(p => { if (match(p)) add(b, c.chapter, null, `${b.pt} ${c.chapter}`, p); });
+          for (const n of c.notes) {
+            const p = n.paras.find(match);
+            if (p) add(b, c.chapter, n.v, `${b.pt} ${c.chapter}:${n.v}${n.v2 ? '–' + n.v2 : ''}`, p);
+          }
+          for (const a of c.additional) {
+            const p = a.paras.find(match);
+            if (p) add(b, c.chapter, null, `${b.pt} ${c.chapter} · ${a.title}`, p);
+          }
+          for (const e of c.egwText || []) {
+            const p = e.paras.find(match);
+            if (p) add(b, c.chapter, e.verses ? e.verses[0][0] : null, `EGW · ${b.pt} ${c.chapter}`, p);
+          }
+        }
+      }
+      if (i % 4 === 3) await new Promise(r => setTimeout(r));
+    }
+    search.results = results;
+    search.progress = results.length >= LIMIT ? `Mais de ${LIMIT} resultados; mostrando os primeiros ${LIMIT}. Refine a busca.`
+      : results.length ? `${results.length} resultado${results.length > 1 ? 's' : ''}` : 'Nenhum resultado.';
+    if (tab === 'search') renderSearch();
+  }
+
   /* ---------- navigation ---------- */
-  async function go(book, chapter, verse, { history: mode = 'push', scrollText = true } = {}) {
+  async function go(book, chapter, verse, { history: mode = 'push', scrollText = true, keepTab = false } = {}) {
     const bk = BY_CODE[book];
     if (!bk) return;
     chapter = Math.min(Math.max(1, chapter | 0), bk.chapters);
@@ -348,12 +603,15 @@ const App = (() => {
     }
     localStorage.setItem('bible.last', hash);
     const changed = book !== cur.book || chapter !== cur.chapter || !view;
-    if (book !== cur.book) tab = 'chapter';
+    if (book !== cur.book && tab === 'book') tab = 'chapter';
+    if (!keepTab && tab === 'search') tab = 'chapter';
     cur.book = book;
     cur.chapter = chapter;
     if (changed) {
       if (!(await renderChapter())) return;
       if (!verse) { $('#text-pane').scrollTop = 0; $('#comm-pane').scrollTop = 0; }
+    } else if (tab === 'chapter' && $('#search-form')) {
+      renderComm();
     }
     selectVerse(verse, { scrollText });
   }
@@ -371,13 +629,22 @@ const App = (() => {
     go(BOOKS[b].code, c, null);
   }
 
+  /* A reference ("Jo 3:16", "Gênesis", "1co13") goes there; anything else is searched. */
   function jump(text) {
-    const m = text.trim().match(/^([1-3]?\s*[^\d\s][^\d]*?)\s*(\d+)?(?:\s*[:.,]\s*|\s+)?(\d+)?\s*$/);
-    const code = m && findBook(m[1]);
-    if (!code) { toast('Referência não reconhecida'); return false; }
-    let ch = m[2] ? +m[2] : 1, v = m[3] ? +m[3] : null;
-    if (BY_CODE[code].chapters === 1 && m[2] && !m[3]) { v = ch; ch = 1; }
-    go(code, ch, v);
+    const q = text.trim();
+    if (!q) return false;
+    const m = q.match(/^([1-3]?\s*[^\d\s"][^\d"]*?)\s*(\d+)?(?:\s*[:.,]\s*|\s+)?(\d+)?\s*$/);
+    const code = m && findBook(m[1], { prefix: !!m[2] });
+    if (code) {
+      let ch = m[2] ? +m[2] : 1, v = m[3] ? +m[3] : null;
+      if (BY_CODE[code].chapters === 1 && m[2] && !m[3]) { v = ch; ch = 1; }
+      go(code, ch, v);
+      return true;
+    }
+    search.q = q;
+    tab = 'search';
+    renderComm();
+    runSearch();
     return true;
   }
 
@@ -406,10 +673,52 @@ const App = (() => {
     });
     $('#tab-chapter').addEventListener('click', () => { tab = 'chapter'; renderComm(); selectVerse(cur.verse, { scrollText: false }); });
     $('#tab-book').addEventListener('click', () => { tab = 'book'; renderComm(); $('#comm-pane').scrollTop = 0; });
+    $('#tab-search').addEventListener('click', () => {
+      tab = 'search'; renderComm(); $('#comm-pane').scrollTop = 0; $('#search-q')?.focus();
+    });
+    $('#comm-lang').addEventListener('click', e => {
+      const b = e.target.closest('button[data-lang]');
+      if (!b || b.dataset.lang === prefs.commLang) return;
+      prefs.commLang = b.dataset.lang;
+      savePrefs();
+      refresh();
+    });
+
+    $('#comm').addEventListener('submit', e => {
+      if (e.target.id !== 'search-form') return;
+      e.preventDefault();
+      search.q = $('#search-q').value;
+      search.scope = $('#search-scope').value;
+      search.range = $('#search-range').value;
+      runSearch();
+    });
+    $('#comm').addEventListener('change', e => {
+      if (e.target.id === 'search-scope') search.scope = e.target.value;
+      if (e.target.id === 'search-range') search.range = e.target.value;
+    });
+    $('#comm').addEventListener('click', e => {
+      const a = e.target.closest('.search-results a');
+      if (!a) return;
+      e.preventDefault();
+      const r = search.results[+a.dataset.i];
+      if (r.label.includes('introdução') && !r.v) { tab = 'book'; go(r.book, 1, null, { keepTab: true }).then(renderComm); return; }
+      go(r.book, r.ch, r.v);
+    });
 
     $('#text').addEventListener('click', e => {
+      if (e.target.closest('[data-act="compare"]')) { openCompare(cur.verse); return; }
       const p = e.target.closest('.verse');
       if (p && !window.getSelection().toString()) go(cur.book, cur.chapter, +p.dataset.v, { history: 'replace', scrollText: false });
+    });
+    $('#cmp').addEventListener('click', e => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'cmp-close' || e.target === $('#cmp')) $('#cmp').close();
+      else if (act === 'cmp-prev') openCompare(cmpVerse - 1);
+      else if (act === 'cmp-next') openCompare(cmpVerse + 1);
+    });
+    $('#cmp').addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') openCompare(cmpVerse - 1);
+      if (e.key === 'ArrowRight') openCompare(cmpVerse + 1);
     });
     $('#comm').addEventListener('mouseover', e => { const a = e.target.closest('a.ref'); if (a) showPop(a); });
     $('#comm').addEventListener('mouseout', e => { if (e.target.closest('a.ref')) hidePop(); });
@@ -420,10 +729,11 @@ const App = (() => {
       if (r) go(r.book, r.chapter, r.verse, { history: 'none' });
     });
     document.addEventListener('keydown', e => {
-      if (e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
       else if (e.key === '/') { e.preventDefault(); $('#jump-input').focus(); }
+      else if ((e.key === 'c' || e.key === 'C') && cur.verse) openCompare(cur.verse);
     });
   }
 
@@ -444,7 +754,7 @@ const App = (() => {
     const top = $('#text-pane').scrollTop;
     if (await renderChapter()) {
       $('#text-pane').scrollTop = top;
-      selectVerse(cur.verse, { scrollText: false, scrollComm: false });
+      if (tab !== 'search') selectVerse(cur.verse, { scrollText: false, scrollComm: false });
     }
   }
 
@@ -500,6 +810,7 @@ const App = (() => {
       document.body.innerHTML = '<p style="padding:2em">Dados não encontrados. Execute <code>python -I scripts/build_site.py</code>.</p>';
       return;
     }
+    if (window.LOCAL_META) LOCAL = Object.assign(LOCAL, window.LOCAL_META);
     BOOKS = META.books;
     BY_CODE = Object.fromEntries(BOOKS.map((b, idx) => [b.code, Object.assign(b, { idx })]));
     if (!META.versions.some(v => v.id === prefs.version)) prefs.version = 'ACF';

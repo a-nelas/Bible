@@ -1,31 +1,56 @@
 # Bible
 
 A Bible study page: Portuguese text (ACF, ARA, ARC, Almeida 1911, Bíblia Livre) side by side
-with the SDA Bible Commentary (English), Ellen G. White references and an optional KJV parallel.
+with the SDA Bible Commentary (English), the Ellen G. White Comments and an optional KJV parallel.
 
 Live: https://a-nelas.github.io/Bible/
 
 ## Use
 
-- Pick a book and chapter, or type a reference in **Ir para…** (`Jo 3:16`, `Sl 23`, `1co13:4`).
+- Pick a book and chapter, or type a reference in the top box (`Jo 3:16`, `Sl 23`, `1co13:4`).
+  Anything that is not a reference is searched.
 - Click a verse to jump to its commentary note. References inside the commentary are links;
   hover one to preview the Portuguese text.
+- **Comparar versões** (or `C`) shows the selected verse in all five Portuguese versions and the KJV.
+- **Buscar** searches the Bible text, the commentary or the Ellen G. White Comments, accents ignored;
+  put a phrase in quotes for an exact match.
+- Ellen G. White references link to [EGW Writings](https://egwwritings.org); the full text of the
+  *Ellen G. White Comments* opens under each verse note.
 - `←` / `→` change chapter, `/` focuses the reference box.
 - Works offline too: open `site/index.html` directly from disk.
+
+## Comentário em português
+
+O comentário bíblico usado nesta página está em inglês (*The Seventh-day Adventist Bible
+Commentary*, Review and Herald, 1953–1957; ed. revisada 1976–1980). A versão oficial em
+português é o **Comentário Bíblico Adventista do Sétimo Dia**, publicado pela
+[Casa Publicadora Brasileira](https://www.cpb.com.br) (CPB) em sete volumes (Série Logos,
+tradução da edição revisada em inglês). Ela é a referência autorizada em português e deve ser
+preferida para citação e estudo. Esta página não traduz o comentário.
+
+Quem tiver os volumes da CPB pode montar uma cópia local que mostra o texto em português ao lado
+do inglês (botões **PT / EN** no painel do comentário): `scripts/parse_cpb.py` lê o PDF e
+`scripts/build_site.py` grava `site/data/cpb/` e `site/data/local.js`. Esses arquivos ficam
+apenas no computador (estão no `.gitignore`) e nunca são publicados.
 
 ## Layout
 
 - `site/`: the static page (`index.html`, `app.js`, `style.css`) and its generated data
   (`site/data/`, one JS file per book, so the page also works from `file://`).
 - `scripts/clean_commentary.py`: turns the OCR text of the commentary into per-verse JSON.
-- `scripts/build_site.py`: builds `site/data/` from the Bibles, `kjv.txt` and the cleaned commentary.
+- `scripts/parse_egw.py`: reads the *Ellen G. White Comments* EPUBs into per-chapter JSON.
+- `scripts/parse_cpb.py`: reads the CPB Portuguese PDF (local use only, see above).
+- `scripts/build_site.py`: builds `site/data/` from the Bibles, `kjv.txt` and the parsed commentary.
 
-The source files these scripts read (commentary scans/OCR, Bible JSON) are not in this repo.
+The source files these scripts read (commentary scans/OCR, EPUBs, PDFs, Bible JSON) are not in this repo.
 
 ## Sources
 
 - Portuguese Bibles: [damarals/biblias](https://github.com/damarals/biblias) v1.0.0.
 - KJV: public domain.
 - *The Seventh-day Adventist Bible Commentary*, F. D. Nichol (ed.), Review and Herald, 1978.
-  ACF, ARA, ARC and the commentary remain under their owners' copyright; this is a
-  non-commercial personal study page.
+- *Ellen G. White Comments* (SDA Bible Commentary supplements), Ellen G. White Estate.
+- *Comentário Bíblico Adventista do Sétimo Dia*, Casa Publicadora Brasileira (not published here).
+
+ACF, ARA, ARC, the commentary and the Ellen G. White Comments remain under their owners'
+copyright; this is a non-commercial personal study page.

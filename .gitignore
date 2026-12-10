@@ -8,3 +8,6 @@
 !/site/
 !/scripts/
 __pycache__/
+# Portuguese commentary (CPB edition): local use only, never published.
+/site/data/cpb/
+/site/data/local.js
