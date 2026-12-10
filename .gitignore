@@ -1,0 +1,10 @@
+# Allowlist: only the published page, the build scripts and repo files are tracked.
+# Source scans, raw data, notebooks (gemini.ipynb holds an API key) stay local.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/.github/
+!/site/
+!/scripts/
+__pycache__/

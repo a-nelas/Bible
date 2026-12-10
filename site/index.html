@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudo Bíblico · SDA Commentary</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="group nav">
+    <button id="prev" class="icon" title="Capítulo anterior (←)" aria-label="Capítulo anterior">‹</button>
+    <select id="book" aria-label="Livro"></select>
+    <select id="chapter" aria-label="Capítulo"></select>
+    <button id="next" class="icon" title="Próximo capítulo (→)" aria-label="Próximo capítulo">›</button>
+  </div>
+  <form id="jump" class="group" autocomplete="off">
+    <input id="jump-input" type="search" placeholder="Ir para… ex.: Jo 3:16" aria-label="Ir para referência">
+  </form>
+  <div class="group">
+    <label class="lbl">Versão <select id="version"></select></label>
+    <label class="lbl">Paralelo <select id="parallel"></select></label>
+  </div>
+  <div class="group right">
+    <button id="font-down" class="icon" title="Diminuir texto" aria-label="Diminuir texto">A−</button>
+    <button id="font-up" class="icon" title="Aumentar texto" aria-label="Aumentar texto">A+</button>
+    <button id="theme" class="icon" title="Tema claro/escuro" aria-label="Alternar tema">◐</button>
+  </div>
+</header>
+
+<main>
+  <section id="text-pane" class="pane" aria-label="Texto bíblico">
+    <div id="text"></div>
+  </section>
+  <section id="comm-pane" class="pane" aria-label="Comentário">
+    <nav class="tabs" role="tablist">
+      <button id="tab-chapter" role="tab" class="tab active">Capítulo</button>
+      <button id="tab-book" role="tab" class="tab">Introdução do livro</button>
+      <span class="src">SDA Bible Commentary</span>
+    </nav>
+    <div id="comm"></div>
+  </section>
+</main>
+
+<div id="pop" class="pop" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+<script src="data/books.js"></script>
+<script>App.start();</script>
+</body>
+</html>
