@@ -1,22 +1,28 @@
 # Bible
 
-A Bible study page: Portuguese text (ACF, ARA, ARC, Almeida 1911, Bíblia Livre) side by side
-with the SDA Bible Commentary (English), the Ellen G. White Comments and an optional KJV parallel.
+A Bible study page: the Portuguese Bible (ACF, ARA, ARC, Almeida 1911, Bíblia Livre) or the KJV,
+with the SDA Bible Commentary and the Ellen G. White Comments for every verse.
 
 Live: https://a-nelas.github.io/Bible/
 
 ## Use
 
-- Pick a book and chapter, or type a reference in the top box (`Jo 3:16`, `Sl 23`, `1co13:4`).
-  Anything that is not a reference is searched.
-- Click a verse to jump to its commentary note. References inside the commentary are links;
-  hover one to preview the Portuguese text.
+- Pick a book and chapter, or type a reference in the top box (`Jo 3:16`, `Sl 23`, `1co13:4`,
+  `John 3:16`). Anything that is not a reference is searched.
+- **Versão** picks the reading text: any of the five Portuguese versions or the KJV; **Paralelo**
+  shows a second one under each verse.
+- Click a verse: the **Versículo** tab shows every commentary on it, each in its original
+  language (SDA Bible Commentary in English, Ellen G. White Comments, and, in a local copy, the
+  Portuguese CPB edition). **Capítulo** and **Livro** show the whole chapter and the book introduction.
+- References inside the commentary are links; hover one to preview the verse.
 - **Comparar versões** (or `C`) shows the selected verse in all five Portuguese versions and the KJV.
 - **Buscar** searches the Bible text, the commentary or the Ellen G. White Comments, accents ignored;
   put a phrase in quotes for an exact match.
-- Ellen G. White references link to [EGW Writings](https://egwwritings.org); the full text of the
-  *Ellen G. White Comments* opens under each verse note.
-- `←` / `→` change chapter, `/` focuses the reference box.
+- Ellen G. White references link to [EGW Writings](https://egwwritings.org).
+- The interface is in Portuguese; **PT | EN** switches it to English. ⚙ sets the text size and the
+  theme (dark by default).
+- `←` / `→` change chapter, `/` focuses the reference box. On a phone the commentary opens as a
+  panel from the bottom.
 - Works offline too: open `site/index.html` directly from disk.
 
 ## Comentário em português
@@ -29,7 +35,7 @@ tradução da edição revisada em inglês). Ela é a referência autorizada em 
 preferida para citação e estudo. Esta página não traduz o comentário.
 
 Quem tiver os volumes da CPB pode montar uma cópia local que mostra o texto em português ao lado
-do inglês (botões **PT / EN** no painel do comentário): `scripts/parse_cpb.py` lê o PDF e
+do inglês (aba **Versículo**, e o seletor **SDABC · EN / CBA · PT** nas abas Capítulo e Livro): `scripts/parse_cpb.py` lê o PDF e
 `scripts/build_site.py` grava `site/data/cpb/` e `site/data/local.js`. Esses arquivos ficam
 apenas no computador (estão no `.gitignore`) e nunca são publicados.
 

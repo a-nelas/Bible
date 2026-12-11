@@ -1,44 +1,54 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>Estudo Bíblico · SDA Commentary</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <div class="group nav">
-    <button id="prev" class="icon" title="Capítulo anterior (←)" aria-label="Capítulo anterior">‹</button>
-    <select id="book" aria-label="Livro"></select>
-    <select id="chapter" aria-label="Capítulo"></select>
-    <button id="next" class="icon" title="Próximo capítulo (→)" aria-label="Próximo capítulo">›</button>
+    <button id="prev" class="icon" data-i18n-title="prevCh" data-i18n-aria="prevCh">‹</button>
+    <select id="book" data-i18n-aria="book"></select>
+    <select id="chapter" data-i18n-aria="chapter"></select>
+    <button id="next" class="icon" data-i18n-title="nextCh" data-i18n-aria="nextCh">›</button>
   </div>
-  <form id="jump" class="group" autocomplete="off">
-    <input id="jump-input" type="search" placeholder="Ir para Jo 3:16 ou buscar palavras" aria-label="Ir para referência ou buscar" title="Referência (ex.: Jo 3:16) ou palavras para buscar (/)">
+  <form id="jump" class="group grow" autocomplete="off">
+    <input id="jump-input" type="search" data-i18n-ph="jumpPh" data-i18n-aria="jumpAria" data-i18n-title="jumpTitle">
   </form>
   <div class="group">
-    <label class="lbl">Versão <select id="version"></select></label>
-    <label class="lbl">Paralelo <select id="parallel"></select></label>
+    <label class="lbl"><span data-i18n="version"></span> <select id="version"></select></label>
+    <label class="lbl"><span data-i18n="parallel"></span> <select id="parallel"></select></label>
   </div>
   <div class="group right">
-    <button id="font-down" class="icon" title="Diminuir texto" aria-label="Diminuir texto">A−</button>
-    <button id="font-up" class="icon" title="Aumentar texto" aria-label="Aumentar texto">A+</button>
-    <button id="theme" class="icon" title="Tema claro/escuro" aria-label="Alternar tema">◐</button>
+    <span id="ui-lang" class="seg" role="group" data-i18n-title="uiLang"><button type="button" data-ui="pt">PT</button><button type="button" data-ui="en">EN</button></span>
+    <div class="menu-wrap">
+      <button id="settings" class="icon" aria-haspopup="true" aria-expanded="false" data-i18n-title="settings" data-i18n-aria="settings">⚙</button>
+      <div id="settings-menu" class="menu" hidden>
+        <div class="menu-row"><span data-i18n="textSize"></span>
+          <span class="seg"><button id="font-down" type="button" data-i18n-aria="smaller">A−</button><button id="font-up" type="button" data-i18n-aria="larger">A+</button></span></div>
+        <div class="menu-row"><span data-i18n="theme"></span>
+          <span id="theme-seg" class="seg"><button type="button" data-theme-set="dark" data-i18n="dark"></button><button type="button" data-theme-set="light" data-i18n="light"></button></span></div>
+      </div>
+    </div>
   </div>
 </header>
 
 <main>
-  <section id="text-pane" class="pane" aria-label="Texto bíblico">
+  <section id="text-pane" class="pane" data-i18n-aria="textPane">
     <div id="text"></div>
   </section>
-  <section id="comm-pane" class="pane" aria-label="Comentário">
+  <section id="comm-pane" class="pane" data-i18n-aria="commPane">
     <nav class="tabs" role="tablist">
-      <button id="tab-chapter" role="tab" class="tab active">Capítulo</button>
-      <button id="tab-book" role="tab" class="tab">Introdução do livro</button>
-      <button id="tab-search" role="tab" class="tab">Buscar</button>
-      <span id="comm-lang" class="seg" hidden title="Idioma do comentário"><button type="button" data-lang="pt">PT</button><button type="button" data-lang="en">EN</button></span>
-      <span id="comm-src" class="src">SDA Bible Commentary</span>
+      <span class="sheet-handle" aria-hidden="true"></span>
+      <button id="tab-verse" role="tab" class="tab" data-tab="verse" data-i18n="tabVerse"></button>
+      <button id="tab-chapter" role="tab" class="tab" data-tab="chapter" data-i18n="tabChapter"></button>
+      <button id="tab-book" role="tab" class="tab" data-tab="book" data-i18n="tabBook"></button>
+      <button id="tab-search" role="tab" class="tab" data-tab="search" data-i18n="tabSearch"></button>
+      <span id="src-seg" class="seg" hidden><button type="button" data-src="en">SDABC · EN</button><button type="button" data-src="pt">CBA · PT</button></span>
+      <button id="sheet-close" class="icon sheet-close" data-i18n-aria="close">✕</button>
     </nav>
     <div id="comm"></div>
   </section>
@@ -46,7 +56,7 @@
 
 <div id="pop" class="pop" hidden></div>
 <div id="toast" class="toast" hidden></div>
-<dialog id="cmp" class="cmp" aria-label="Comparar versões"></dialog>
+<dialog id="cmp" class="cmp"></dialog>
 
 <script src="app.js"></script>
 <script src="data/books.js"></script>
