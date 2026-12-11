@@ -1,7 +1,7 @@
 """Parse the Ellen G. White Comments EPUBs (SDA Bible Commentary vols. 1-7, EGW
 supplement, published by the Ellen G. White Estate) into per-verse JSON.
 
-Input:  SDA Commentary/SDA Bible Commentary, vol. N (EGW) ....epub
+Input:  SDA Commentary/EN-EGW/SDA Bible Commentary, vol. N (EGW) ....epub
 Output: data/commentary/egw/NN-CODE.json
         {"code", "name", "chapters": {"3": [{"verses": [[1, 6]], "title", "paras", "page"}]}}
 Run:    python -I scripts/parse_egw.py
@@ -60,7 +60,7 @@ def content_files(z):
 def main():
     books = {}
     stats = {"entries": 0, "continuations": 0, "orphans": 0}
-    files = sorted(glob.glob(str(ROOT / "SDA Commentary" / "*(EGW)*.epub")),
+    files = sorted(glob.glob(str(ROOT / "SDA Commentary" / "**" / "*(EGW)*.epub"), recursive=True),
                    key=lambda f: int(re.search(r"vol\. (\d+)", f).group(1)))
     for f in files:
         vol = int(re.search(r"vol\. (\d+)", f).group(1))

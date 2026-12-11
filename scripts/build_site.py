@@ -4,7 +4,7 @@ The page opens straight from disk (file://), where browsers block fetch() of
 local JSON.  So every data file is written as a small JS file that calls
 BD.put(key, data); the page loads them on demand with <script> tags.
 
-Inputs:  data/bibles/pt/<VER>.json, kjv.txt, data/commentary/sdabc/*.json
+Inputs:  Bibles/PT/<VER>.json, Bibles/EN-KJV/kjv.txt, data/commentary/sdabc/*.json
 Outputs: site/data/books.js
          site/data/pt/<VER>/<NN-CODE>.js   one per book and version
          site/data/kjv/<NN-CODE>.js
@@ -50,7 +50,7 @@ def stem(i):
 def load_kjv():
     names, books = [], {}
     pat = re.compile(r"^(.+?) (\d+):(\d+)\t(.*)$")
-    for line in (ROOT / "kjv.txt").read_text(encoding="utf-8").splitlines():
+    for line in (ROOT / "Bibles" / "EN-KJV" / "kjv.txt").read_text(encoding="utf-8").splitlines():
         m = pat.match(line)
         if not m:
             continue
@@ -77,7 +77,7 @@ def main():
     pt_meta = None
     pt_counts = {}
     for ver, _ in VERSIONS:
-        books = json.loads((ROOT / "data/bibles/pt" / f"{ver}.json").read_text(encoding="utf-8"))
+        books = json.loads((ROOT / "Bibles" / "PT" / f"{ver}.json").read_text(encoding="utf-8"))
         assert len(books) == 66
         if pt_meta is None:
             pt_meta = [(b["name"], b["abbrev"]) for b in books]

@@ -37,12 +37,23 @@ apenas no computador (estão no `.gitignore`) e nunca são publicados.
 
 - `site/`: the static page (`index.html`, `app.js`, `style.css`) and its generated data
   (`site/data/`, one JS file per book, so the page also works from `file://`).
-- `scripts/clean_commentary.py`: turns the OCR text of the commentary into per-verse JSON.
+- `scripts/clean_commentary.py`: turns the English commentary into per-verse JSON.
 - `scripts/parse_egw.py`: reads the *Ellen G. White Comments* EPUBs into per-chapter JSON.
 - `scripts/parse_cpb.py`: reads the CPB Portuguese PDF (local use only, see above).
-- `scripts/build_site.py`: builds `site/data/` from the Bibles, `kjv.txt` and the parsed commentary.
+- `scripts/build_site.py`: builds `site/data/` from the Bibles and the parsed commentary.
+- `data/`: the parsed commentary (JSON) that `build_site.py` reads.
 
-The source files these scripts read (commentary scans/OCR, EPUBs, PDFs, Bible JSON) are not in this repo.
+Source files, kept locally and not in this repo:
+
+```
+Bibles/
+  EN-KJV/          kjv.txt (kjv_ot, kjv_nt, kjv_matthew are subsets, unused)
+  PT/              ACF, ARA, ARC, ALM1911, BLIVRE (.json)
+SDA Commentary/
+  EN-COMMENTARY/   SdaBc-<vol> (<book>) <Name>.pdf, one per Bible book; vol. 9 Source Book
+  EN-EGW/          SDA Bible Commentary vol. N (EGW).epub
+  PT-Logos/        Série Logos Vol. N - <livros>.pdf
+```
 
 ## Sources
 

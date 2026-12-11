@@ -1,17 +1,17 @@
-"""Clean the SDA Bible Commentary OCR text (archive.org *_djvu.htm files) and
-split it into per-verse notes.
+"""Read the SDA Bible Commentary PDFs (digital text, one file per Bible book) and
+split them into per-verse notes.
 
 Usage:
     python -I scripts/clean_commentary.py
 
-Reads:   SDA Commentary/TXT/SdaBc-*_djvu.htm, kjv.txt (for verse counts)
+Reads:   SDA Commentary/EN-COMMENTARY/SdaBc-N (NN) Book.pdf  (needs: pip install pypdf)
+         Bibles/EN-KJV/kjv.txt (for verse counts and lemma matching)
 Writes:  data/commentary/sdabc/NN-CODE.json   one file per Bible book
          data/commentary/sdabc/index.json     list of books + stats
          data/commentary/report.txt           parsing problems to review
-         data/commentary/ocr_word_fixes.json  word-level OCR fixes applied
+         data/commentary/_pdf_text/*.txt      text extracted from the PDFs (cache; delete to redo)
 """
 import glob
-import html
 import json
 import os
 import re
@@ -19,11 +19,11 @@ import sys
 from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TXT_DIR = os.path.join(ROOT, "SDA Commentary", "TXT")
-KJV = os.path.join(ROOT, "kjv.txt")
+PDF_DIR = os.path.join(ROOT, "SDA Commentary", "EN-COMMENTARY")
+CACHE_DIR = os.path.join(ROOT, "data", "commentary", "_pdf_text")
+KJV = os.path.join(ROOT, "Bibles", "EN-KJV", "kjv.txt")
 OUT_DIR = os.path.join(ROOT, "data", "commentary", "sdabc")
 REPORT = os.path.join(ROOT, "data", "commentary", "report.txt")
-FIXES = os.path.join(ROOT, "data", "commentary", "ocr_word_fixes.json")
 
 CODES = ("GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO "
          "ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT "
@@ -41,10 +41,35 @@ def report(msg):
 # Loading
 # --------------------------------------------------------------------------
 
-def load_pre(path):
-    raw = open(path, encoding="utf-8", errors="replace").read()
-    m = re.search(r"<pre[^>]*>(.*?)</pre>", raw, re.S)
-    return html.unescape(m.group(1)) if m else ""
+def load_pdf(path):
+    """Text of one PDF, with a blank line before every paragraph.
+
+    pypdf's layout mode keeps the first-line indent of paragraphs: a line indented
+    further than the page's left margin starts a paragraph.  A line ending in a
+    hyphen is a compound broken at the line end ("all-" + "seeing"): join it as is."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    cache = os.path.join(CACHE_DIR, os.path.splitext(os.path.basename(path))[0] + ".txt")
+    if os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(path):
+        return open(cache, encoding="utf-8").read()
+    from pypdf import PdfReader
+    out = []
+    for page in PdfReader(path).pages:
+        lines = [ln.rstrip() for ln in page.extract_text(extraction_mode="layout").split("\n")]
+        lines = [ln for ln in lines if ln.strip()]
+        indents = Counter(len(ln) - len(ln.lstrip(" ")) for ln in lines)
+        margin = min((i for i, n in indents.items() if n >= 3), default=0)
+        for ln in lines:
+            text = ln.strip()
+            if len(ln) - len(ln.lstrip(" ")) >= margin + 2:
+                out.append("")
+            if out and out[-1].endswith("-") and re.search(r"[A-Za-z]-$", out[-1]) and text[:1].isalpha():
+                out[-1] += text
+            else:
+                out.append(text)
+    text = "\n".join(out)
+    with open(cache, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    return text
 
 
 def load_kjv():
@@ -112,87 +137,20 @@ def pre_clean(text):
     return lines
 
 
-# --------------------------------------------------------------------------
-# OCR fixes on prose
-# --------------------------------------------------------------------------
-
-def build_word_fixes(all_text):
-    """Find OCR confusions (rn->m, rm->nn, rm->mi) by checking that the corrected
-    word is common elsewhere in the same corpus."""
-    words = Counter(re.findall(r"\b[a-z]{2,}\b", all_text))
-    fixes = {}
-    for w, n in words.items():
-        cands = set()
-        for a, b in (("nn", "rm"), ("mi", "rm"), ("mi", "rn")):
-            i = w.find(a)
-            while i != -1:
-                cands.add(w[:i] + b + w[i + 2:])
-                i = w.find(a, i + 1)
-        if w.endswith("m"):
-            cands.add(w[:-1] + "rn")
-        best = None
-        for c in cands:
-            if words.get(c, 0) >= 5 and (best is None or words[c] > words[best]):
-                best = c
-        if best and words[best] >= 5:
-            fixes[w] = best
-    # real words that must never be changed
-    for keep in ("am", "him", "them", "seem", "form", "term", "arm", "harm", "warm", "dam", "ham",
-                 "him", "hem", "item", "stem", "mm", "inn", "annals", "manna", "anna", "manner",
-                 "cannot", "minister", "mind", "mine", "mighty", "milk", "mile", "miles", "mist",
-                 "admit", "omit", "limit", "vomit", "summit", "remit", "permit", "submit",
-                 "tim", "dim", "rim", "aim", "claim", "slim", "swim", "him", "whim", "trim",
-                 "gum", "sum", "drum", "plum", "bum", "hum", "rum", "mum", "come", "cam",
-                 # Hebrew/Greek transliterations and names that look like OCR errors
-                 "yam", "tom", "ami", "ann", "um", "nomi", "hom"):
-        fixes.pop(keep, None)
-    fixes.update({"tiling": "thing", "tilings": "things", "bom": "born", "modem": "modern",
-                  "womi": "worm"})
-    return fixes
-
-
-def apply_case(src, repl):
-    if src[:1].isupper():
-        return repl[:1].upper() + repl[1:]
-    return repl
-
-
-def fix_ocr(s, word_fixes):
-    # "eh. 1:4" -> "ch. 1:4"
-    s = re.sub(r"\b([Ee])hs?\.(?= ?\d)", lambda m: ("C" if m.group(1) == "E" else "c") + m.group(0)[1:], s)
-    # split numbers in references: "1 :4" "2: 1" "3 :2 1" "1-1 1" ", 1 1,"
-    s = re.sub(r"(\d) ?: ?(\d)", r"\1:\2", s)
-    s = re.sub(r"([:\-–]\d*1) (\d)\b", r"\1\2", s)
-    s = re.sub(r"([,;(] ?)1 (\d+)(?=[,;:)\s.])", r"\g<1>1\2", s)
-    s = re.sub(r"\( (?=\d)", "(", s)
-    s = re.sub(r"\b((?:chs?|vs?|pp?)\. )1 (\d)\b", r"\g<1>1\2", s)
-    s = re.sub(r"\b1 (\d)(?=:\d)", r"1\1", s)
-    s = re.sub(r"(\d) \.(?=\s|$)", r"\1.", s)
-    s = re.sub(r"(\d) ([,;)])", r"\1\2", s)
-    # "I labakkuk" -> "Habakkuk", "I leb." -> "Heb."
-    s = re.sub(r"\bI l(?=abakkuk|eb\.|ebrew|abiru|ezekiah|erod|aggai|osea)", "H", s)
-    # glued words: "ofHis" -> "of His"
-    s = re.sub(r"\b(of|in|to|on|and|the|by|for|at|from|with)([A-Z][a-z])", r"\1 \2", s)
-    # "Heb.yeleq" -> "Heb. yeleq"
-    s = re.sub(r"\b(Heb|Gr|Aram|Lat|Akkad)\.(?=[A-Za-z‘’])", r"\1. ", s)
-    # "tire" is OCR for "the", except the KJV headdress "the tire(s)" / "round tires"
-    s = re.sub(r"(?<!the )(?<!round )\btire\b", "the", s)
-    s = re.sub(r"(?<!the )(?<!round )\bTire\b", "The", s)
-
-    def word_sub(m):
-        w = m.group(0)
-        r = word_fixes.get(w.lower())
-        return apply_case(w, r) if r else w
-
-    s = re.sub(r"\b[A-Za-z]{2,}\b", word_sub, s)
-    return s
+def tidy(s):
+    """Small typographic fixes on a paragraph of digital text."""
+    s = re.sub(r"\s+([,;:.)])(?=\s|$)", r"\1", s)
+    s = re.sub(r"\(\s+", "(", s)
+    # a compound broken at a page or column edge: "great- grandsons" (but keep "early- and late-born")
+    s = re.sub(r"([A-Za-z])- (?!(?:and|or|nor|to)\b)([a-z])", r"\1-\2", s)
+    return s.strip()
 
 
 # --------------------------------------------------------------------------
 # Reflow: lines -> paragraphs
 # --------------------------------------------------------------------------
 
-def reflow(lines, word_fixes):
+def reflow(lines):
     paras, cur = [], []
     for line in lines:
         if line:
@@ -214,9 +172,7 @@ def reflow(lines, word_fixes):
             merged[-1] = merged[-1] + " " + p
         else:
             merged.append(p)
-    # rejoin words hyphenated across lines: "proph- ets"
-    merged = [re.sub(r"([a-z])- ([a-z])", r"\1\2", p) for p in merged]
-    return [fix_ocr(p, word_fixes) for p in merged]
+    return [tidy(p) for p in merged]
 
 
 # --------------------------------------------------------------------------
@@ -344,7 +300,7 @@ def split_notes(body, verse_words, maxv):
     return intro, notes
 
 
-def parse_book(lines, book_idx, maxv, kjv_words, single_chapter, word_fixes):
+def parse_book(lines, book_idx, maxv, kjv_words, single_chapter):
     code = CODES[book_idx - 1]
     chapters = {}
     intro_lines = []
@@ -443,12 +399,12 @@ def parse_book(lines, book_idx, maxv, kjv_words, single_chapter, word_fixes):
         c = chapters[n]
         intro, notes = split_notes(c["body"], kjv_words.get(n, {}), maxv.get(n, 200))
         notes = [{"v": nt["v"], **({"v2": nt["v2"]} if nt["v2"] else {}),
-                  "paras": reflow(nt["lines"], word_fixes)} for nt in notes]
+                  "paras": reflow(nt["lines"])} for nt in notes]
         out_ch.append({
             "chapter": n,
-            "intro": reflow(intro, word_fixes),
+            "intro": reflow(intro),
             "notes": notes,
-            "additional": [{"title": a["title"], "paras": reflow(a["lines"], word_fixes)} for a in c["additional"]],
+            "additional": [{"title": a["title"], "paras": reflow(a["lines"])} for a in c["additional"]],
             "egw": parse_egw(c["egwLines"], maxv.get(n)),
         })
         nv = maxv.get(n)
@@ -459,7 +415,7 @@ def parse_book(lines, book_idx, maxv, kjv_words, single_chapter, word_fixes):
     missing = [c for c in maxv if c not in chapters]
     if missing:
         report(f"{code}: missing chapters {missing}")
-    return {"book": book_idx, "code": code, "intro": reflow(intro_lines, word_fixes), "chapters": out_ch}
+    return {"book": book_idx, "code": code, "intro": reflow(intro_lines), "chapters": out_ch}
 
 
 # --------------------------------------------------------------------------
@@ -469,13 +425,15 @@ def parse_book(lines, book_idx, maxv, kjv_words, single_chapter, word_fixes):
 def main():
     names, counts, kjv_words = load_kjv()
     files = {}
-    for p in glob.glob(os.path.join(TXT_DIR, "SdaBc-*_djvu.htm")):
+    for p in glob.glob(os.path.join(PDF_DIR, "SdaBc-[1-7] (*.pdf")):
         m = re.search(r"\((\d{2})(?:-(\d{2}))?\)", os.path.basename(p))
         if m:
             files[int(m.group(1))] = p
 
-    raw = {k: pre_clean(load_pre(p)) for k, p in files.items()}
-    word_fixes = build_word_fixes("\n".join("\n".join(v) for v in raw.values()))
+    raw = {}
+    for k, p in sorted(files.items()):
+        print(f"reading {os.path.basename(p)}", flush=True)
+        raw[k] = pre_clean(load_pdf(p))
 
     # 2 John and 3 John share one file
     if 63 in raw:
@@ -490,7 +448,7 @@ def main():
             report(f"{CODES[b - 1]}: no commentary file")
             continue
         single = len(counts[b]) == 1
-        book = parse_book(raw[b], b, counts[b], kjv_words[b], single, word_fixes)
+        book = parse_book(raw[b], b, counts[b], kjv_words[b], single)
         book["name"] = names[b - 1]
         path = os.path.join(OUT_DIR, f"{b:02d}-{book['code']}.json")
         with open(path, "w", encoding="utf-8") as f:
@@ -505,8 +463,6 @@ def main():
 
     with open(os.path.join(OUT_DIR, "index.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, indent=1)
-    with open(FIXES, "w", encoding="utf-8") as f:
-        json.dump(dict(sorted(word_fixes.items())), f, ensure_ascii=False, indent=1)
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write("\n".join(report_lines) + "\n")
 
@@ -515,7 +471,7 @@ def main():
         flag = "" if e["chapters"] == e["kjvChapters"] else "  <-- chapters"
         print(f"{e['code']:5} {e['chapters']:>3}/{e['kjvChapters']:<3} {e['notes']:>6} "
               f"{e['versesWithNotes']:>6}/{e['kjvVerses']:<6} ({100 * e['versesWithNotes'] / e['kjvVerses']:4.0f}%) {e['egwEntries']:>5}{flag}")
-    print(f"\nword fixes: {len(word_fixes)}   report lines: {len(report_lines)}")
+    print(f"\nreport lines: {len(report_lines)}")
 
 
 if __name__ == "__main__":

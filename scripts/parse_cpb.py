@@ -4,8 +4,8 @@ Gênesis a Deuteronômio) from its PDF text layer into per-verse JSON.
 
 LOCAL USE ONLY: the output is not committed or published (see .gitignore).
 
-Input:  SDA Commentary/Série Logos Vol. 1 - ....pdf   (needs: pip install pypdf)
-        data/bibles/pt/*.json                           (vocabulary, ARA verse words)
+Input:  SDA Commentary/PT-Logos/Série Logos Vol. 1 - ....pdf   (needs: pip install pypdf)
+        Bibles/PT/*.json                                (vocabulary, ARA verse words)
 Output: data/commentary/cpb/NN-CODE.json  (same shape as data/commentary/sdabc, plus
         "egwText": the Portuguese Ellen G. White comments printed at the end of the volume)
 Run:    python -I scripts/parse_cpb.py
@@ -38,7 +38,7 @@ def load_pages():
     if CACHE.exists():
         return json.loads(CACHE.read_text(encoding="utf-8"))
     from pypdf import PdfReader
-    pdf = glob.glob(str(ROOT / "SDA Commentary" / "Série Logos Vol. 1*.pdf"))[0]
+    pdf = glob.glob(str(ROOT / "SDA Commentary" / "**" / "Série Logos Vol. 1*.pdf"), recursive=True)[0]
     pages = [(p.extract_text() or "") for p in PdfReader(pdf).pages]
     OUT.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(pages, ensure_ascii=False), encoding="utf-8")
@@ -48,7 +48,7 @@ def load_pages():
 def load_bibles():
     vocab = collections.Counter()
     ara = None
-    for f in sorted((ROOT / "data" / "bibles" / "pt").glob("*.json")):
+    for f in sorted((ROOT / "Bibles" / "PT").glob("*.json")):
         books = json.loads(f.read_text(encoding="utf-8"))
         for b in books:
             for ch in b["chapters"]:
