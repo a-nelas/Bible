@@ -53,7 +53,7 @@ Source files, kept locally and not in this repo:
 
 ```
 Bibles/
-  EN-KJV/          kjv.txt (kjv_ot, kjv_nt, kjv_matthew are subsets, unused)
+  EN-KJV/          kjv.txt (source) and KJV.json (the same text, in the PT layout)
   PT/              ACF, ARA, ARC, ALM1911, BLIVRE (.json)
 SDA Commentary/
   EN-COMMENTARY/   SdaBc-<vol> (<book>) <Name>.pdf, one per Bible book; vol. 9 Source Book
@@ -64,7 +64,10 @@ SDA Commentary/
 ## Sources
 
 - Portuguese Bibles: [damarals/biblias](https://github.com/damarals/biblias) v1.0.0.
-- KJV: public domain.
+- KJV: public domain, 1769 Oxford text with the translators' added words in [brackets].
+  `KJV.json` is written from `kjv.txt`: the downloadable KJV JSONs checked
+  (thiagobodruk/bible, scrollmapper/bible_databases) drop the brackets, change LORD to
+  Lord or mix margin notes into the text.
 - *The Seventh-day Adventist Bible Commentary*, F. D. Nichol (ed.), Review and Herald, 1978.
 - *Ellen G. White Comments* (SDA Bible Commentary supplements), Ellen G. White Estate.
 - *Comentário Bíblico Adventista do Sétimo Dia*, Casa Publicadora Brasileira (not published here).
