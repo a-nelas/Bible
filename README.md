@@ -16,8 +16,10 @@ Live: https://a-nelas.github.io/Bible/
   Portuguese CPB edition). **Capítulo** and **Livro** show the whole chapter and the book introduction.
 - References inside the commentary are links; hover one to preview the verse.
 - **Comparar versões** (or `C`) shows the selected verse in all five Portuguese versions and the KJV.
-- **Buscar** searches the Bible text, the commentary or the Ellen G. White Comments, accents ignored;
-  put a phrase in quotes for an exact match.
+- **Buscar** searches the whole Bible, one testament, the open book or only the open chapter, in the
+  Bible text, the commentary or the Ellen G. White Comments. Accents are ignored and words match from
+  their start (`amor` finds *amoroso*, not *clamor*); put a phrase in quotes for an exact match. A
+  reference (`Jo 3:16`, `Rm 8:28-30`, `Sl 23`) shows its verses. Results stay open as you click them.
 - Ellen G. White references link to [EGW Writings](https://egwwritings.org).
 - The interface is in Portuguese; **PT | EN** switches it to English. ⚙ sets the text size and the
   theme (dark by default).

@@ -81,13 +81,17 @@ const App = (() => {
       egwRefs: 'Referências de Ellen G. White', egwOpen: 'Abrir em EGW Writings',
       cpbLink: 'em português: CPB', cpbTitle: 'Edição oficial em português: Comentário Bíblico Adventista do Sétimo Dia (Casa Publicadora Brasileira)',
       refUnknown: 'Referência não reconhecida',
-      searchPh: 'Palavras ou "frase exata"', searchBtn: 'Buscar', searchWhere: 'Onde buscar', searchBooks: 'Livros',
+      searchPh: 'Palavras, "frase exata" ou Jo 3:16', searchBtn: 'Buscar', searchWhere: 'Onde buscar', searchBooks: 'Livros',
       scBible: v => `Bíblia (${v})`, scComm: 'Comentário SDA (inglês)', scCpb: 'Comentário CBA (português, Gn–Dt)',
       scEgw: 'Ellen G. White (texto completo, inglês)',
-      rgAll: 'Toda a Bíblia', rgOT: 'Antigo Testamento', rgNT: 'Novo Testamento',
+      rgAll: 'Toda a Bíblia', rgOT: 'AT', rgNT: 'NT',
+      inAll: 'em toda a Bíblia', inOT: 'no Antigo Testamento', inNT: 'no Novo Testamento', inPlace: p => `em ${p}`,
       searching: (b, i, n) => `Buscando… ${b} (${i}/${n})`,
-      tooMany: n => `Mais de ${n} resultados; mostrando os primeiros ${n}. Refine a busca.`,
-      results: n => `${n} resultado${n > 1 ? 's' : ''}`, noResults: 'Nenhum resultado.', intro: 'introdução',
+      showing: (n, total, where) => `Mostrando ${n} de ${total} resultados ${where}.`,
+      results: (n, where) => `${n} resultado${n > 1 ? 's' : ''} ${where}`, noResults: where => `Nenhum resultado ${where}.`,
+      tooShort: 'Escreva pelo menos uma palavra de duas letras.', notCovered: where => `Esta fonte não tem texto ${where}.`,
+      badChapter: (b, n) => `${b} tem ${n} capítulo${n > 1 ? 's' : ''}.`, badVerse: (c, n) => `${c} tem ${n} versículos.`,
+      openPlace: p => `Abrir ${p}`, seeNote: 'ver comentário', intro: 'introdução', showResults: 'Resultados da busca',
       docTitle: 'Estudo Bíblico', noData: 'Dados não encontrados. Execute <code>python -I scripts/build_site.py</code>.',
       loadFail: f => `Não foi possível carregar ${f}`,
     },
@@ -109,13 +113,17 @@ const App = (() => {
       egwRefs: 'Ellen G. White references', egwOpen: 'Open in EGW Writings',
       cpbLink: 'in Portuguese: CPB', cpbTitle: 'Official Portuguese edition: Comentário Bíblico Adventista do Sétimo Dia (Casa Publicadora Brasileira)',
       refUnknown: 'Reference not recognized',
-      searchPh: 'Words or "exact phrase"', searchBtn: 'Search', searchWhere: 'Where to search', searchBooks: 'Books',
+      searchPh: 'Words, "exact phrase" or John 3:16', searchBtn: 'Search', searchWhere: 'Where to search', searchBooks: 'Books',
       scBible: v => `Bible (${v})`, scComm: 'SDA Commentary (English)', scCpb: 'CBA Commentary (Portuguese, Gen–Deut)',
       scEgw: 'Ellen G. White (full text, English)',
-      rgAll: 'Whole Bible', rgOT: 'Old Testament', rgNT: 'New Testament',
+      rgAll: 'Whole Bible', rgOT: 'OT', rgNT: 'NT',
+      inAll: 'in the whole Bible', inOT: 'in the Old Testament', inNT: 'in the New Testament', inPlace: p => `in ${p}`,
       searching: (b, i, n) => `Searching… ${b} (${i}/${n})`,
-      tooMany: n => `More than ${n} results; showing the first ${n}. Refine the search.`,
-      results: n => `${n} result${n > 1 ? 's' : ''}`, noResults: 'No results.', intro: 'introduction',
+      showing: (n, total, where) => `Showing ${n} of ${total} results ${where}.`,
+      results: (n, where) => `${n} result${n > 1 ? 's' : ''} ${where}`, noResults: where => `No results ${where}.`,
+      tooShort: 'Type at least one word of two letters.', notCovered: where => `This source has no text ${where}.`,
+      badChapter: (b, n) => `${b} has ${n} chapter${n > 1 ? 's' : ''}.`, badVerse: (c, n) => `${c} has ${n} verses.`,
+      openPlace: p => `Open ${p}`, seeNote: 'see commentary', intro: 'introduction', showResults: 'Search results',
       docTitle: 'Bible Study', noData: 'Data not found. Run <code>python -I scripts/build_site.py</code>.',
       loadFail: f => `Could not load ${f}`,
     },
@@ -424,6 +432,7 @@ const App = (() => {
 
   function renderComm() {
     for (const k of ['verse', 'chapter', 'book', 'search']) $(`#tab-${k}`).classList.toggle('active', tab === k);
+    $('#sheet-open').textContent = t(tab === 'search' ? 'showResults' : 'commPane');
     const srcSeg = $('#src-seg');
     srcSeg.hidden = !(view && view.src.pt && (tab === 'chapter' || tab === 'book'));
     if (view) {
@@ -626,7 +635,9 @@ const App = (() => {
   }
 
   /* ---------- search ---------- */
-  const search = { q: '', scope: 'bible', range: 'all', results: [], running: 0, progress: '' };
+  // status is a function, like the result labels, so it follows the interface language
+  const search = { q: '', scope: 'bible', range: 'all', results: [], current: -1, open: null,
+    status: () => '', usesBible: false, running: 0, formKey: '' };
   const LIMIT = 400;
 
   function scopeOptions() {
@@ -636,122 +647,240 @@ const App = (() => {
     return o;
   }
 
-  function renderSearch() {
-    const sel = (opts, val) => opts.map(([k, l]) => `<option value="${k}"${k === val ? ' selected' : ''}>${esc(l)}</option>`).join('');
-    const ranges = [['all', t('rgAll')], ['ot', t('rgOT')], ['nt', t('rgNT')], ['book', bookName(BY_CODE[cur.book])]];
-    let h = `<form id="search-form" class="search-form" autocomplete="off">
-      <input id="search-q" type="search" placeholder="${esc(t('searchPh'))}" value="${esc(search.q)}" aria-label="${esc(t('tabSearch'))}">
-      <button type="submit" class="primary">${esc(t('searchBtn'))}</button>
-      <div class="search-opts">
-        <select id="search-scope" aria-label="${esc(t('searchWhere'))}">${sel(scopeOptions(), search.scope)}</select>
-        <select id="search-range" aria-label="${esc(t('searchBooks'))}">${sel(ranges, search.range)}</select>
-      </div></form>
-      <div id="search-status" class="search-status">${esc(search.progress)}</div><ol class="search-results">`;
-    h += search.results.map((r, i) => `<li><a href="#${r.book}.${r.ch}${r.v ? '.' + r.v : ''}" data-i="${i}">
-      <span class="sr-ref">${esc(r.label())}</span><span class="sr-text" lang="${r.lang}">${r.snippet}</span></a></li>`).join('');
-    $('#comm').innerHTML = h + '</ol>';
+  function rangeButtons() {
+    const name = bookName(BY_CODE[cur.book]);
+    const ranges = [['all', t('rgAll')], ['ot', t('rgOT')], ['nt', t('rgNT')], ['book', name], ['chapter', `${name} ${cur.chapter}`]];
+    return ranges.map(([k, l]) =>
+      `<button type="button" data-range="${k}" aria-pressed="${k === search.range}">${esc(l)}</button>`).join('');
   }
 
+  function renderSearch() {
+    const key = `${prefs.ui}|${prefs.version}`;
+    if ($('#search-form') && search.formKey === key) {    // keep what is typed, the focus and the scroll
+      $('#search-range').innerHTML = rangeButtons();
+      return;
+    }
+    search.formKey = key;
+    $('#comm').innerHTML = `<form id="search-form" class="search-form" autocomplete="off">
+      <input id="search-q" type="search" placeholder="${esc(t('searchPh'))}" value="${esc(search.q)}" aria-label="${esc(t('tabSearch'))}">
+      <button type="submit" class="primary">${esc(t('searchBtn'))}</button>
+      <div id="search-range" class="search-range" role="group" aria-label="${esc(t('searchBooks'))}">${rangeButtons()}</div>
+      <select id="search-scope" aria-label="${esc(t('searchWhere'))}">${scopeOptions().map(([k, l]) =>
+        `<option value="${k}"${k === search.scope ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></form>
+      <div id="search-status" class="search-status" role="status"></div><div id="search-out"></div>`;
+    renderResults();
+  }
+
+  function renderResults() {
+    const out = $('#search-out');
+    if (!out) return;
+    $('#search-status').textContent = search.status();
+    const o = search.open;
+    let h = o ? `<button type="button" class="link-btn" data-act="open-place">${esc(t('openPlace', o.label()))} →</button>` : '';
+    h += '<ol class="search-results">' + search.results.map((r, i) => {
+      const note = r.para && !r.intro ? `<button type="button" class="sr-note" data-note="${i}">${esc(t('seeNote'))} →</button>` : '';
+      return `<li${i === search.current ? ' class="current"' : ''}><a href="#${r.book}.${r.ch}${r.v ? '.' + r.v : ''}" data-i="${i}">
+        <span class="sr-ref">${esc(r.label())}</span><span class="sr-text" lang="${r.lang}">${r.html}</span></a>${note}</li>`;
+    }).join('') + '</ol>';
+    out.innerHTML = h;
+  }
+
+  /* Patterns to run on fold(text): words match from their start, "quoted phrases" match
+     whole words in order, whatever the punctuation between them. */
   function parseQuery(q) {
-    const phrases = [...q.matchAll(/"([^"]+)"/g)].map(m => fold(m[1].trim())).filter(Boolean);
-    const rest = q.replace(/"[^"]*"/g, ' ');
-    const terms = fold(rest).split(/[^a-z0-9]+/).filter(w => w.length > 1);
+    const tokens = s => fold(s).match(/[a-z0-9]+/g) || [];
+    const phrases = [...q.matchAll(/"([^"]+)"/g)].map(m => tokens(m[1])).filter(w => w.length)
+      .map(w => new RegExp(`(?<![a-z0-9])${w.join('[^a-z0-9]+')}(?![a-z0-9])`, 'g'));
+    const terms = tokens(q.replace(/"[^"]*"/g, ' ')).filter(w => w.length > 1)
+      .map(w => new RegExp(`(?<![a-z0-9])${w}[a-z0-9]*`, 'g'));
     return [...phrases, ...terms];
   }
 
-  function snippet(text, needles) {
-    const f = fold(text);
-    let first = Infinity;
-    for (const n of needles) { const i = f.indexOf(n); if (i >= 0 && i < first) first = i; }
-    const start = Math.max(0, first - 70);
-    const end = Math.min(text.length, first + 170);
-    const piece = text.slice(start, end), fp = f.slice(start, end);
-    const marks = [];
-    for (const n of needles) {
-      let i = fp.indexOf(n);
-      while (i >= 0) { marks.push([i, i + n.length]); i = fp.indexOf(n, i + n.length); }
-    }
-    marks.sort((a, b) => a[0] - b[0]);
-    let out = '', pos = 0;
+  // Text with the matches marked; long commentary paragraphs are cut around the first match.
+  function snippet(text, needles, whole) {
+    const marks = needles.flatMap(n => [...fold(text).matchAll(n)].map(m => [m.index, m.index + m[0].length]))
+      .sort((a, b) => a[0] - b[0]);
+    const first = marks.length ? marks[0][0] : 0;
+    const start = whole ? 0 : Math.max(0, first - 70);
+    const end = whole ? text.length : Math.min(text.length, first + 170);
+    let out = '', pos = start;
     for (const [a, b] of marks) {
-      if (a < pos) continue;
-      out += esc(piece.slice(pos, a)) + '<mark>' + esc(piece.slice(a, b)) + '</mark>';
-      pos = b;
+      if (a < pos || a >= end) continue;
+      const stop = Math.min(b, end);
+      out += esc(text.slice(pos, a)) + '<mark>' + esc(text.slice(a, stop)) + '</mark>';
+      pos = stop;
     }
-    out += esc(piece.slice(pos));
+    out += esc(text.slice(pos, end));
     return (start > 0 ? '…' : '') + out + (end < text.length ? '…' : '');
   }
 
+  /* The verses of a reference, as results. */
+  async function runReference(ref, run) {
+    const bk = BY_CODE[ref.code], ver = prefs.version;
+    search.usesBible = true;
+    if (ref.ch < 1 || ref.ch > bk.chapters) {
+      search.status = () => t('badChapter', bookName(bk), bk.chapters);
+      renderResults();
+      return;
+    }
+    let data;
+    try { data = await loadBible(ver, ref.code); } catch (e) {
+      if (run === search.running) { search.status = () => t('loadFail', e.message); renderResults(); }
+      return;
+    }
+    if (run !== search.running) return;
+    const verses = data[ref.ch - 1] || [];
+    const place = () => `${bookName(bk)} ${ref.ch}`;
+    search.open = { book: ref.code, ch: ref.ch, label: place };
+    if (ref.v !== null && (ref.v < 1 || ref.v > verses.length)) {
+      search.status = () => t('badVerse', place(), verses.length);
+    } else {
+      const lastCh = Math.min(Math.max(ref.ch2 || ref.ch, ref.ch), bk.chapters);
+      const from = ref.v || 1;
+      const to = ref.v ? Math.min(Math.max(ref.v2 || from, from), verses.length) : Infinity;
+      for (let ch = ref.ch; ch <= lastCh; ch++) {
+        const vs = data[ch - 1] || [];
+        for (let v = from; v <= Math.min(to, vs.length); v++) {
+          search.results.push({ book: ref.code, ch, v, label: () => `${bookName(bk)} ${ch}:${v}`,
+            lang: ver === 'KJV' ? 'en' : 'pt', html: verseText(ver, vs[v - 1], v) || '—' });
+        }
+      }
+      const tail = ref.v ? ':' + from + (to > from ? '–' + to : '') : lastCh > ref.ch ? '–' + lastCh : '';
+      search.status = () => `${place()}${tail} · ${ver}`;
+    }
+    renderResults();
+  }
+
   async function runSearch() {
-    const needles = parseQuery(search.q);
     const run = ++search.running;
-    search.results = [];
-    if (!needles.length) { search.progress = ''; if (tab === 'search') renderSearch(); return; }
+    const { scope, range } = search;
+    const ver = prefs.version;
+    const here = { book: cur.book, ch: cur.chapter };
+    Object.assign(search, { results: [], current: -1, open: null, usesBible: scope === 'bible', status: () => '' });
+    const q = search.q.trim();
+    if (!q) { renderResults(); return; }
+
+    const ref = parseRef(q);
+    if (ref && ref.ch !== null) { await runReference(ref, run); return; }
+    if (ref) search.open = { book: ref.code, ch: 1, label: () => bookName(BY_CODE[ref.code]) };
+
+    const needles = parseQuery(q);
+    if (!needles.length) { search.status = () => t('tooShort'); renderResults(); return; }
+
+    const where = () => ({ all: t('inAll'), ot: t('inOT'), nt: t('inNT') }[range]
+      || t('inPlace', bookName(BY_CODE[here.book]) + (range === 'chapter' ? ' ' + here.ch : '')));
     let books = BOOKS;
-    if (search.range === 'ot') books = BOOKS.slice(0, 39);
-    else if (search.range === 'nt') books = BOOKS.slice(39);
-    else if (search.range === 'book') books = [BY_CODE[cur.book]];
-    if (search.scope === 'cpb') books = books.filter(b => hasCpb(b.code));
-    if (search.scope === 'egw') books = books.filter(b => b.egw);
-    const scope = search.scope, ver = prefs.version;
+    if (range === 'ot') books = BOOKS.slice(0, 39);
+    else if (range === 'nt') books = BOOKS.slice(39);
+    else if (range !== 'all') books = [BY_CODE[here.book]];
+    if (scope === 'cpb') books = books.filter(b => hasCpb(b.code));
+    if (scope === 'egw') books = books.filter(b => b.egw);
+    if (!books.length) { search.status = () => t('notCovered', where()); renderResults(); return; }
+
+    const inRange = ch => range !== 'chapter' || ch === here.ch;
     const lang = scope === 'cpb' || (scope === 'bible' && ver !== 'KJV') ? 'pt' : 'en';
-    const match = text => { const f = fold(text); return needles.every(n => f.includes(n)); };
+    const match = text => { const f = fold(text); return needles.every(n => f.search(n) >= 0); };
     const results = [];
-    // labels are functions so they follow the interface language
-    const add = (b, ch, v, label, text, intro = false) => {
-      if (results.length < LIMIT) results.push({ book: b.code, ch, v, label, intro, lang, snippet: snippet(text, needles) });
+    let total = 0, failed = null;
+    const add = (b, ch, v, label, text, extra) => {
+      total++;
+      if (results.length < LIMIT) {
+        results.push({ book: b.code, ch, v, label, lang, html: snippet(text, needles, scope === 'bible'), ...extra });
+      }
     };
-    for (let i = 0; i < books.length && results.length < LIMIT; i++) {
+    for (let i = 0; i < books.length; i++) {
       const b = books[i];
-      search.progress = t('searching', bookName(b), i + 1, books.length);
-      const st = $('#search-status');
-      if (st) st.textContent = search.progress;
+      search.status = () => t('searching', bookName(b), i + 1, books.length);
+      if (i === 0) renderResults();
+      else if ($('#search-status')) $('#search-status').textContent = search.status();
       let data;
       try {
         if (scope === 'bible') data = await loadBible(ver, b.code);
         else if (scope === 'comm') data = await loadComm(b.code);
         else if (scope === 'cpb') data = await loadCpb(b.code);
         else data = await loadEgw(b.code);
-      } catch (e) { continue; }
+      } catch (e) { failed = e; continue; }
       if (run !== search.running) return;
       if (!data) continue;
       const nm = () => bookName(b);
       if (scope === 'bible') {
-        data.forEach((vs, c) => vs.forEach((x, v) => { if (match(x)) add(b, c + 1, v + 1, () => `${nm()} ${c + 1}:${v + 1}`, x.replace(/[[\]]/g, '')); }));
+        data.forEach((vs, c) => inRange(c + 1) && vs.forEach((x, v) => {
+          const text = (v === 0 ? fixFirstWord(x) : x).replace(/[[\]]/g, '');   // KJV marks added words with [ ]
+          if (match(text)) add(b, c + 1, v + 1, () => `${nm()} ${c + 1}:${v + 1}`, text);
+        }));
       } else if (scope === 'egw') {
         for (const [c, entries] of Object.entries(data.chapters)) {
+          if (!inRange(+c)) continue;
           for (const e of entries) {
             const text = [e.title, ...e.paras].join(' ');
             if (match(text)) {
-              const v = e.verses ? e.verses[0][0] : null;
-              add(b, +c, v, () => `EGW · ${nm()} ${c}${e.verses ? ':' + rangeLabel(e.verses) : ''}`, text);
+              add(b, +c, e.verses ? e.verses[0][0] : null,
+                () => `EGW · ${nm()} ${c}${e.verses ? ':' + rangeLabel(e.verses) : ''}`, text,
+                { para: e.paras.find(match) || e.paras[0] });
             }
           }
         }
       } else {
-        data.intro.forEach(p => { if (match(p)) add(b, 1, null, () => `${nm()} · ${t('intro')}`, p, true); });
+        if (range !== 'chapter') {
+          data.intro.forEach(p => { if (match(p)) add(b, 1, null, () => `${nm()} · ${t('intro')}`, p, { para: p, intro: true }); });
+        }
         for (const c of data.chapters) {
-          c.intro.forEach(p => { if (match(p)) add(b, c.chapter, null, () => `${nm()} ${c.chapter}`, p); });
+          if (!inRange(c.chapter)) continue;
+          c.intro.forEach(p => { if (match(p)) add(b, c.chapter, null, () => `${nm()} ${c.chapter}`, p, { para: p }); });
           for (const n of c.notes) {
             const p = n.paras.find(match);
-            if (p) add(b, c.chapter, n.v, () => `${nm()} ${c.chapter}:${n.v}${n.v2 ? '–' + n.v2 : ''}`, p);
+            if (p) add(b, c.chapter, n.v, () => `${nm()} ${c.chapter}:${n.v}${n.v2 ? '–' + n.v2 : ''}`, p, { para: p });
           }
           for (const a of c.additional) {
             const p = a.paras.find(match);
-            if (p) add(b, c.chapter, null, () => `${nm()} ${c.chapter} · ${a.title}`, p);
+            if (p) add(b, c.chapter, null, () => `${nm()} ${c.chapter} · ${a.title || SRC[lang].addl}`, p, { para: p });
           }
           for (const e of c.egwText || []) {
             const p = e.paras.find(match);
-            if (p) add(b, c.chapter, e.verses ? e.verses[0][0] : null, () => `EGW · ${nm()} ${c.chapter}`, p);
+            if (p) add(b, c.chapter, e.verses ? e.verses[0][0] : null, () => `EGW · ${nm()} ${c.chapter}`, p, { para: p });
           }
         }
       }
-      if (i % 4 === 3) await new Promise(r => setTimeout(r));
+      if (i % 4 === 3) {
+        await new Promise(r => setTimeout(r));
+        if (run !== search.running) return;
+      }
     }
+    if (run !== search.running) return;
     search.results = results;
-    search.done = results.length;
-    search.progress = results.length >= LIMIT ? t('tooMany', LIMIT) : results.length ? t('results', results.length) : t('noResults');
-    if (tab === 'search') renderSearch();
+    search.status = () => total > results.length ? t('showing', results.length, total, where())
+      : total ? t('results', total, where()) : t('noResults', where());
+    renderResults();
+    if (failed) toast(t('loadFail', failed.message));
+  }
+
+  // Shows the verse beside the list, which stays open.
+  function openResult(i) {
+    const r = search.results[i];
+    search.current = i;
+    $$('.search-results li').forEach((li, k) => li.classList.toggle('current', k === i));
+    if (r.intro) { openNote(i); return; }
+    closeSheet();
+    go(r.book, r.ch, r.v, { keepTab: true });
+  }
+
+  // Opens the commentary paragraph a result came from.
+  async function openNote(i) {
+    const r = search.results[i];
+    search.current = i;
+    const to = r.intro ? 'book' : 'chapter';
+    prefs.chapterSrc = r.lang;
+    savePrefs();
+    tab = to;
+    await go(r.book, r.ch, r.v, { keepTab: true });
+    setTab(to);
+    const tail = r.para.slice(-60);      // the end of a paragraph is always shown as it is in the data
+    const p = [...$$('#comm p')].find(e => e.textContent.endsWith(tail));
+    if (!p) return;
+    const box = p.closest('details');
+    if (box) box.open = true;
+    p.classList.add('found');
+    p.scrollIntoView({ block: 'start' });
   }
 
   /* ---------- navigation ---------- */
@@ -777,7 +906,10 @@ const App = (() => {
     if (changed) {
       cur.verse = null;
       if (!(await renderChapter())) return;
-      if (!verse) { $('#text-pane').scrollTop = 0; $('#comm-pane').scrollTop = 0; }
+      if (!verse) {
+        $('#text-pane').scrollTop = 0;
+        if (tab !== 'search') $('#comm-pane').scrollTop = 0;
+      }
     } else if (tab !== 'search' && $('#search-form')) {
       renderComm();
     }
@@ -794,22 +926,35 @@ const App = (() => {
     let c = cur.chapter + d, b = i;
     if (c < 1) { if (b === 0) return; b--; c = BOOKS[b].chapters; }
     else if (c > BOOKS[b].chapters) { if (b === BOOKS.length - 1) return; b++; c = 1; }
-    go(BOOKS[b].code, c, null);
+    browse(BOOKS[b].code, c);
+  }
+  // Changing chapter from the header keeps an open search in place.
+  const browse = (book, chapter) => go(book, chapter, null, { keepTab: tab === 'search' });
+
+  /* "Jo 3:16", "Rm 8:28-30", "Sl 23", "1co13", "John 3:16" -> { code, ch, v, v2, ch2 }.
+     A book name alone gives ch: null; anything else gives null. */
+  function parseRef(text) {
+    const m = text.trim().match(/^([1-3]?\s*[^\d\s"][^\d"]*?)\s*(\d+)?(?:(?:\s*[:.,]\s*|\s+)(\d+))?(?:\s*[-–]\s*(\d+))?\s*$/);
+    const code = m && findBook(m[1], { prefix: !!m[2] });
+    if (!code) return null;
+    let [ch, v, v2] = [m[2], m[3], m[4]].map(x => x ? +x : null);
+    if (BY_CODE[code].chapters === 1 && ch !== null && v === null) { v = ch; ch = 1; }
+    let ch2 = null;
+    if (v === null) { ch2 = v2; v2 = null; }         // "Jo 3-5": a range of chapters
+    return { code, ch, v, v2, ch2 };
   }
 
-  /* A reference ("Jo 3:16", "Gênesis", "1co13", "John 3:16") goes there; anything else is searched. */
+  /* The top box: a reference goes there; anything else is searched. */
   function jump(text) {
     const q = text.trim();
     if (!q) return false;
-    const m = q.match(/^([1-3]?\s*[^\d\s"][^\d"]*?)\s*(\d+)?(?:\s*[:.,]\s*|\s+)?(\d+)?\s*$/);
-    const code = m && findBook(m[1], { prefix: !!m[2] });
-    if (code) {
-      let ch = m[2] ? +m[2] : 1, v = m[3] ? +m[3] : null;
-      if (BY_CODE[code].chapters === 1 && m[2] && !m[3]) { v = ch; ch = 1; }
-      go(code, ch, v, { sheet: !!v });
+    const ref = parseRef(q);
+    if (ref) {
+      go(ref.code, ref.ch ?? 1, ref.v, { sheet: !!ref.v });
       return true;
     }
     search.q = q;
+    if ($('#search-q')) $('#search-q').value = q;
     tab = 'search';
     renderComm();
     openSheet();
@@ -851,14 +996,15 @@ const App = (() => {
 
   function buildControls() {
     const book = $('#book');
-    book.addEventListener('change', () => go(book.value, 1, null));
-    $('#chapter').addEventListener('change', e => go(cur.book, +e.target.value, null));
+    book.addEventListener('change', () => browse(book.value, 1));
+    $('#chapter').addEventListener('change', e => browse(cur.book, +e.target.value));
     $('#prev').addEventListener('click', () => step(-1));
     $('#next').addEventListener('click', () => step(1));
     $('#version').addEventListener('change', e => {
       prefs.version = e.target.value;
       if (prefs.parallel === prefs.version) prefs.parallel = '';
       savePrefs(); refresh();
+      if (search.usesBible) runSearch();
     });
     $('#parallel').addEventListener('change', e => {
       prefs.parallel = e.target.value === prefs.version ? '' : e.target.value;
@@ -896,21 +1042,31 @@ const App = (() => {
       markChapterNote(true);
     });
     $('#sheet-close').addEventListener('click', closeSheet);
+    $('#sheet-open').addEventListener('click', openSheet);
 
     const comm = $('#comm');
     comm.addEventListener('submit', e => {
       if (e.target.id !== 'search-form') return;
       e.preventDefault();
-      search.q = $('#search-q').value;
-      search.scope = $('#search-scope').value;
-      search.range = $('#search-range').value;
       runSearch();
     });
+    comm.addEventListener('input', e => { if (e.target.id === 'search-q') search.q = e.target.value; });
     comm.addEventListener('change', e => {
-      if (e.target.id === 'search-scope') search.scope = e.target.value;
-      if (e.target.id === 'search-range') search.range = e.target.value;
+      if (e.target.id !== 'search-scope') return;
+      search.scope = e.target.value;
+      runSearch();
     });
     comm.addEventListener('click', e => {
+      const range = e.target.closest('[data-range]');
+      if (range) {
+        search.range = range.dataset.range;
+        $$('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === range)));
+        runSearch();
+        return;
+      }
+      if (e.target.closest('[data-act="open-place"]')) { go(search.open.book, search.open.ch, null); closeSheet(); return; }
+      const note = e.target.closest('[data-note]');
+      if (note) { openNote(+note.dataset.note); return; }
       const goto = e.target.closest('[data-goto-note]');
       if (goto) {
         e.preventDefault();
@@ -922,16 +1078,9 @@ const App = (() => {
       }
       if (e.target.closest('[data-act="tab-chapter"]')) { setTab('chapter'); return; }
       const a = e.target.closest('.search-results a');
-      if (!a) return;
+      if (!a || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
-      const r = search.results[+a.dataset.i];
-      if (r.intro) {
-        prefs.chapterSrc = search.scope === 'cpb' ? 'pt' : 'en';
-        tab = 'book';
-        go(r.book, 1, null, { keepTab: true }).then(renderComm);
-        return;
-      }
-      go(r.book, r.ch, r.v);
+      openResult(+a.dataset.i);
     });
 
     $('#text').addEventListener('click', e => {
@@ -957,7 +1106,7 @@ const App = (() => {
     window.addEventListener('hashchange', () => {
       hidePop();
       const r = parseHash(location.hash);
-      if (r) go(r.book, r.chapter, r.verse, { history: 'none' });
+      if (r) go(r.book, r.chapter, r.verse, { history: 'none', keepTab: tab === 'search' });
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') { toggleMenu(false); closeSheet(); hidePop(); }
@@ -987,13 +1136,11 @@ const App = (() => {
     const ctop = $('#comm-pane').scrollTop;
     if (await renderChapter()) {
       $('#text-pane').scrollTop = top;
-      if (tab !== 'search') {
-        const keep = tab;
-        selectVerse(cur.verse, { scrollText: false, scrollComm: false });
-        if (keep !== 'verse' && tab !== keep) { tab = keep; renderComm(); }
-        markChapterNote(false);
-        $('#comm-pane').scrollTop = ctop;
-      }
+      const keep = tab;
+      selectVerse(cur.verse, { scrollText: false, scrollComm: false });
+      if (tab !== keep) { tab = keep; renderComm(); }
+      markChapterNote(false);
+      $('#comm-pane').scrollTop = ctop;
     }
   }
 
